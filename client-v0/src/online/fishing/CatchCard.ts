@@ -5,22 +5,22 @@ import type { Rarity } from '../core/gameplayConfig';
 import type { ResultCard } from './resultText';
 
 const CARD_IMAGE = encodeURI('/mini game/Catch Fish.png');
-const CARD_W = 536;
-const CARD_H = 684;
+export const CARD_W = 536;
+export const CARD_H = 684;
 const PICTURE_BG = 'rgb(242,214,156)';
 const ROW_BG = 'rgb(251,227,174)';
 /** Khung tranh cá: lòng khung từ (32, 36) tới (504, 264). */
-const PICTURE = { x: 32, y: 36, w: 472, h: 228 };
+export const PICTURE = { x: 32, y: 36, w: 472, h: 228 };
 /**
  * Lòng 5 hàng (x 20..515), chừa các đường kẻ chấm. Xoá cả nhãn lẫn giá trị vẽ sẵn vì chữ trong ảnh
  * bị méo khi thu phóng (feedback 2026-11-12); hàng Giá giữ đồng xu ở x 328..364.
  */
 const ROW_X0 = 20;
 const ROW_X1 = 515;
-const COIN_LEFT = 328;
-const LABEL_X = 36;
-const LABELS = ['Tên', 'Độ hiếm', 'Nơi sống', 'Kích thước', 'Giá'] as const;
-const ROWS = [
+export const COIN_LEFT = 328;
+export const LABEL_X = 36;
+export const LABELS = ['Tên', 'Độ hiếm', 'Nơi sống', 'Kích thước', 'Giá'] as const;
+export const ROWS = [
   { y0: 276, y1: 332, center: 304 },
   { y0: 337, y1: 400, center: 368 },
   { y0: 405, y1: 468, center: 436 },
@@ -29,12 +29,12 @@ const ROWS = [
 ] as const;
 /** Dải trống dưới hàng Giá (y 609..651 trong ảnh) đặt dòng gợi ý phím. */
 const HINT_CENTER_Y = 630;
-const VALUE_CENTER_X = 367;
-const COIN_RIGHT = 364;
-const PRICE_X = 368;
+export const VALUE_CENTER_X = 367;
+export const COIN_RIGHT = 364;
+export const PRICE_X = 368;
 
 // Màu độ hiếm đậm hơn bảng chung để đọc rõ trên nền giấy.
-const RARITY_INK: Record<Rarity, string> = {
+export const RARITY_INK: Record<Rarity, string> = {
   common: '#6b5a45',
   uncommon: '#2f8a3a',
   rare: '#2b6fc2',
@@ -48,7 +48,7 @@ const cleanCards = new Map<boolean, Promise<string>>();
  * Ảnh thẻ đã xoá cá và toàn bộ chữ vẽ sẵn, tạo một lần rồi dùng lại. `eraseCoin`: xoá luôn đồng xu vẽ
  * sẵn ở dòng Giá để đặt ảnh đồng xu khác lên (pier.html dùng Coin Art.png, feedback 2026-11-14).
  */
-function loadCleanCard(eraseCoin = false): Promise<string> {
+export function loadCleanCard(eraseCoin = false): Promise<string> {
   const cached = cleanCards.get(eraseCoin);
   if (cached) return cached;
   const promise = new Promise<string>((resolve, reject) => {

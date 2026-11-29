@@ -2,8 +2,31 @@
 import type { CommunityView, ShareKind } from './types';
 
 /** Hộp thoại chia sẻ của Facebook (không cần Meta app); người chơi tự chọn "trang cá nhân" hoặc "nhóm" trong cửa sổ đó. */
-export function facebookShareUrl(shareUrl: string): string {
-  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+export function facebookShareUrl(shareUrl: string, quote?: string): string {
+  const base = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+  // quote điền sẵn lời vào bài đăng; Facebook có thể bỏ qua tham số này (chưa kiểm chứng trên Facebook thật).
+  return quote ? `${base}&quote=${encodeURIComponent(quote)}` : base;
+}
+
+/**
+ * Gửi link qua Messenger. Điện thoại mở thẳng app Messenger; máy tính dùng hộp thoại Send của Facebook (cần Meta App ID,
+ * và redirect_uri phải thuộc miền của app). Không có App ID thì rơi về hộp thoại chia sẻ thường.
+ */
+export function messengerShareUrl(shareUrl: string, appId: string | undefined, mobile: boolean): string {
+  const link = encodeURIComponent(shareUrl);
+  if (mobile) return `fb-messenger://share/?link=${link}`;
+  if (!appId) return facebookShareUrl(shareUrl);
+  return `https://www.facebook.com/dialog/send?app_id=${encodeURIComponent(appId)}&link=${link}&redirect_uri=${link}`;
+}
+
+/**
+ * Link nhóm kèm caption trong phần sau dấu # (không gửi lên máy chủ Facebook). Userscript của Zen
+ * (tools/userscripts/facebook-group-composer.user.js) đọc phần này để mở ô "Tạo bài viết" và dán sẵn; người khác thì bỏ qua.
+ */
+export function groupLinkWithCaption(groupUrl: string, caption: string): string {
+  const url = new URL(groupUrl);
+  url.hash = `fo=${encodeURIComponent(caption)}`;
+  return url.toString();
 }
 
 /** Chỉ mở liên kết https (tránh javascript: hay địa chỉ lạ trong cấu hình). */

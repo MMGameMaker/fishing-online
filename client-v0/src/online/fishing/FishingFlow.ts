@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import type { Services } from '../core/services';
 import type { HeadIcon } from '../entities/CharacterView';
 import type { CharacterAnim } from '../entities/placeholderArt';
-import type { AttemptView, FishingOutcome, TapResult } from '../net/contract';
+import type { AttemptResult, AttemptView, FishingOutcome, TapResult } from '../net/contract';
 import { showError, showToast } from '../ui/kit/components';
 import { animateIn, animateOut } from '../ui/kit/motion';
 import { FishButton } from './FishButton';
@@ -17,11 +17,14 @@ import {
 } from './fishButtonState';
 import { MINIGAME_SCENE, type MinigameData, type MinigameScene } from './MinigameScene';
 import { drawFishIcon } from '../../art.js';
-import { fishImage, preloadFishArt } from '../ui/fishArt';
+import { FISH_ART_FILES, fishArtUrl, fishImage, preloadFishArt } from '../ui/fishArt';
+import '@social-kit/community.css';
+import { createFishShareBar } from '@social-kit';
 import { buildCatchCard, preloadCatchCard } from './CatchCard';
 import { flyFish, hitStop, ripple, splash } from './fishingFx';
 import { SCREEN_CONFETTI_PEAK_MS, burstConfetti, burstScreenConfetti } from './confetti';
-import { buildResultCard, cancelText } from './resultText';
+import { buildResultCard, cancelText, type ResultCard } from './resultText';
+import { blobToBase64, renderShareCardImage } from './shareCardImage';
 import { playBiteBeep, playCatchSound, playSound, preloadFishingSounds } from './sound';
 import { submitFishingResult } from './submitResult';
 
@@ -97,6 +100,8 @@ export interface PierFishingOptions {
    * khựng hình khi móc trúng, cá bay từ phao lên đầu nhân vật.
    */
   fishingFx?: boolean;
+  /** Ba nút chia sẻ cá vừa câu (tường, nhóm, Messenger) dưới thẻ nhận cá, kèm caption có tên cá (2026-11-28). */
+  fishShare?: boolean;
 }
 
 export class FishingFlow {
@@ -487,18 +492,67 @@ export class FishingFlow {
       // Pháo nổ từ giữa màn hình trước, bung tới đỉnh thì mới hiện thẻ cá; chặn tự quăng cần trong lúc chờ.
       this.resultOpen = true;
       burstScreenConfetti(this.root);
-      window.setTimeout(() => this.openPopup(popup(), false), SCREEN_CONFETTI_PEAK_MS);
+      const share = this.shareBar(card, result);
+      window.setTimeout(() => this.openPopup(popup(), false, share), SCREEN_CONFETTI_PEAK_MS);
       return;
     }
-    this.openPopup(popup());
+    this.openPopup(popup(), true, this.shareBar(card, result));
+  }
+
+  /** Dải nút chia sẻ cá; chỉ pier.html bật (pier.fishShare). */
+  private shareBar(card: ResultCard, result: AttemptResult): HTMLElement | undefined {
+    if (!this.pier.fishShare) return undefined;
+    // Trang chia sẻ riêng của loài cá (Server: Modules/Share): có thẻ Open Graph để bài đăng Facebook hiện ảnh và tên cá.
+    const link = new URL('/api/v1/share/fish', window.location.origin);
+    link.searchParams.set('s', result.speciesId);
+    link.searchParams.set('i', FISH_ART_FILES[result.speciesId] ?? result.speciesId);
+    let shareUrl = link.toString();
+    // Vẽ thẻ nhận cá thành ảnh và đẩy lên Server; xong thì link chia sẻ trỏ vào ảnh thẻ (lúc chưa xong dùng ảnh cá mặc định).
+    void this.uploadShareCard(card, result).then((id) => {
+      if (!id) return;
+      link.searchParams.set('c', id);
+      shareUrl = link.toString();
+    });
+    const fishName = card.name;
+    return createFishShareBar({
+      fishName,
+      shareUrl: () => shareUrl,
+      iconSrc: '/assets/ui/share.png',
+      toast: (message) => showToast(this.root, message),
+      onShared: (target) => {
+        void this.services.api.post('/me/community/share', { kind: target }).catch(() => undefined);
+      },
+    });
+  }
+
+  /** Ảnh thẻ cá cho bài chia sẻ; lỗi (mạng, bị giới hạn lượt) thì trả null và dùng ảnh cá mặc định. */
+  private async uploadShareCard(card: ResultCard, result: AttemptResult): Promise<string | null> {
+    try {
+      const blob = await renderShareCardImage({
+        card,
+        rarity: result.rarity,
+        isNew: result.isNew,
+        isRecord: result.isRecord,
+        habitat: this.habitat(),
+        fishSrc: fishArtUrl(result.speciesId),
+        coinSrc: this.pier.catchCardCoin,
+      });
+      if (!blob) return null;
+      const { id } = await this.services.api.post<{ id: string }>('/me/share-card', { png: await blobToBase64(blob) });
+      return id;
+    } catch (error) {
+      console.warn('Không tạo được ảnh thẻ để chia sẻ', error);
+      return null;
+    }
   }
 
   /** Thẻ nhận cá theo ảnh Catch Fish.png; chạm ra ngoài thẻ để đóng (pier: chạm bất kỳ đâu). */
-  private openPopup(card: HTMLElement, confetti = true): void {
+  private openPopup(card: HTMLElement, confetti = true, share?: HTMLElement): void {
     const popup = document.createElement('div');
     popup.className = 'result-popup';
     const anywhere = Boolean(this.pier.closePopupAnywhere);
     popup.append(card);
+    if (share) popup.append(share);
     if (!anywhere) {
       const hint = document.createElement('div');
       hint.className = 'result-popup__hint';
@@ -531,8 +585,10 @@ export class FishingFlow {
         event.stopImmediatePropagation();
       };
       window.addEventListener('keydown', swallow, true);
-      overlay.addEventListener('pointerdown', () => {
+      overlay.addEventListener('pointerdown', (event) => {
         if (performance.now() - openedAtMs < RESULT_TAP_GUARD_MS) return;
+        // Bấm nút chia sẻ thì không đóng thẻ.
+        if ((event.target as HTMLElement).closest('[data-fish-share]')) return;
         window.removeEventListener('keydown', swallow, true);
         close();
       });

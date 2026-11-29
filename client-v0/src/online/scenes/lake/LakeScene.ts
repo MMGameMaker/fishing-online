@@ -362,6 +362,7 @@ export class LakeScene extends Phaser.Scene {
             closePopupAnywhere: true,
             sadOnMissedBite: true,
             fishingFx: true,
+            fishShare: true,
           }
         : {},
     );

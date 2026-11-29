@@ -67,6 +67,11 @@ function loadFacebookSdk(appId: string): Promise<FacebookSdk> {
 export interface SocialAuth {
   googleIdToken(): Promise<string>;
   facebookIdToken(): Promise<string>;
+  /**
+   * Token Facebook để liên kết vào tài khoản đang đăng nhập (không đổi phiên Firebase hiện tại: dùng một Firebase app phụ,
+   * lấy token xong là đăng xuất app phụ). Popup/FB.login phải mở ngay trong thao tác bấm.
+   */
+  facebookLinkIdToken(): Promise<string>;
   /** Nạp trước Facebook SDK (gọi khi hiện màn đăng nhập). Lỗi thì bỏ qua: facebookIdToken sẽ thử lại hoặc báo lỗi. */
   prepareFacebook(): Promise<void>;
   /** 'google.com' | 'facebook.com', hoặc null khi chưa đăng nhập. */
@@ -93,6 +98,49 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
       }),
     );
   };
+  const authFor = (name?: string) => {
+    if (!name) return auth();
+    const existing = getApps().find((app) => app.name === name);
+    if (existing) return getAuth(existing);
+    const config = getConfig();
+    if (!config.apiKey || !config.projectId) throw new Error('Thiếu cấu hình Firebase (apiKey, projectId).');
+    return getAuth(
+      initializeApp(
+        {
+          apiKey: config.apiKey,
+          projectId: config.projectId,
+          authDomain: config.authDomain ?? `${config.projectId}.firebaseapp.com`,
+          appId: config.appId,
+        },
+        name,
+      ),
+    );
+  };
+  /** Đăng nhập Facebook vào `instance` rồi trả Firebase ID token. */
+  const facebookToken = async (instance: ReturnType<typeof getAuth>) => {
+    const appId = getConfig().facebookAppId;
+    if (appId) {
+      // Facebook SDK chỉ xin public_profile (tên và ảnh), rồi đổi access token lấy phiên Firebase. Server không dùng email.
+      const fb = await loadFacebookSdk(appId);
+      const accessToken = await new Promise<string>((resolve, reject) => {
+        fb.login(
+          (response) => {
+            const token = response.authResponse?.accessToken;
+            if (response.status === 'connected' && token) resolve(token);
+            else reject(Object.assign(new Error('Đã huỷ đăng nhập Facebook'), { code: 'auth/popup-closed-by-user' }));
+          },
+          { scope: 'public_profile' },
+        );
+      });
+      const credential = await signInWithCredential(instance, FacebookAuthProvider.credential(accessToken));
+      return credential.user.getIdToken();
+    }
+    // Không có Meta App ID: popup của Firebase (luôn kèm quyền email).
+    const provider = new FacebookAuthProvider();
+    provider.addScope('public_profile');
+    const credential = await signInWithPopup(instance, provider);
+    return credential.user.getIdToken();
+  };
   const ready = async () => {
     const instance = auth();
     await instance.authStateReady();
@@ -108,28 +156,15 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
       if (appId) await loadFacebookSdk(appId);
     },
     async facebookIdToken() {
-      const appId = getConfig().facebookAppId;
-      if (appId) {
-        // Facebook SDK chỉ xin public_profile (tên và ảnh), rồi đổi access token lấy phiên Firebase. Server không dùng email.
-        const fb = await loadFacebookSdk(appId);
-        const accessToken = await new Promise<string>((resolve, reject) => {
-          fb.login(
-            (response) => {
-              const token = response.authResponse?.accessToken;
-              if (response.status === 'connected' && token) resolve(token);
-              else reject(Object.assign(new Error('Đã huỷ đăng nhập Facebook'), { code: 'auth/popup-closed-by-user' }));
-            },
-            { scope: 'public_profile' },
-          );
-        });
-        const credential = await signInWithCredential(auth(), FacebookAuthProvider.credential(accessToken));
-        return credential.user.getIdToken();
+      return facebookToken(auth());
+    },
+    async facebookLinkIdToken() {
+      const linkAuth = authFor('link');
+      try {
+        return await facebookToken(linkAuth);
+      } finally {
+        await signOut(linkAuth).catch(() => undefined);
       }
-      // Không có Meta App ID: popup của Firebase (luôn kèm quyền email).
-      const provider = new FacebookAuthProvider();
-      provider.addScope('public_profile');
-      const credential = await signInWithPopup(auth(), provider);
-      return credential.user.getIdToken();
     },
     async currentProviderId() {
       return (await ready()).currentUser?.providerData?.[0]?.providerId ?? null;

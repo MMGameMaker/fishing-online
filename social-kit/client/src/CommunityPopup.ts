@@ -2,7 +2,7 @@
 // và chia sẻ lên Facebook / vào nhóm. Server chỉ đếm lượt bấm và kiểm mã vì Meta đã gỡ Groups API (xem social-kit/server).
 // Mọi thứ phụ thuộc game (gọi API, toast, hiệu ứng hiện/ẩn, kích thước khung) đi qua CommunityHost; xem social-kit/README.md.
 // Lớp CSS dùng khung của host (shop, player-info, profile-dialog); community.css chỉ chứa phần riêng của popup.
-import type { CommunityView, ShareKind } from './types';
+import type { AccountLinks, CommunityView, ShareKind } from './types';
 import {
   SHARE_LABEL,
   facebookShareUrl,
@@ -11,6 +11,7 @@ import {
   safeHttpsUrl,
   sharesTotal,
 } from './communityModel';
+import { pickShareCaption } from './shareCaptions';
 
 const PANEL_W = 700;
 const PANEL_H = 760;
@@ -47,11 +48,17 @@ export interface CommunityHost {
   designSize: { width: number; height: number };
   /** Ảnh nút đóng. */
   closeIconUrl: string;
+  /**
+   * Lấy Firebase ID token Facebook để liên kết vào tài khoản đang đăng nhập (không đổi phiên hiện tại). Có thì popup hiện nút
+   * "Liên kết Facebook" cho tài khoản Google. Được gọi ngay trong thao tác bấm nên popup Facebook không bị chặn.
+   */
+  linkFacebook?: () => Promise<string>;
 }
 
 export class CommunityPopup {
   private overlay: HTMLElement | null = null;
   private view: CommunityView | null = null;
+  private links: string[] | null = null;
   private busy = false;
   private cleanups: (() => void)[] = [];
   private avatarUrl: string | null = null;
@@ -127,6 +134,14 @@ export class CommunityPopup {
   private async reload(): Promise<void> {
     try {
       this.view = await this.options.http.get<CommunityView>('/me/community');
+      this.links = null;
+      if (this.options.linkFacebook) {
+        // Danh sách liên kết chỉ để hiện nút; lỗi thì ẩn phần liên kết chứ không chặn popup.
+        this.links = await this.options.http
+          .get<AccountLinks>('/me/links')
+          .then((result) => result.providers)
+          .catch(() => null);
+      }
       this.render();
     } catch (error) {
       this.options.error(error);
@@ -153,7 +168,13 @@ export class CommunityPopup {
   private render(): void {
     const view = this.view;
     if (!view || !this.overlay) return;
-    this.body.replaceChildren(this.accountSection(view), this.groupSection(view), this.shareSection(view));
+    const link = this.linkSection();
+    this.body.replaceChildren(
+      this.accountSection(view),
+      ...(link ? [link] : []),
+      this.groupSection(view),
+      this.shareSection(view),
+    );
   }
 
   private accountSection(view: CommunityView): HTMLElement {
@@ -176,6 +197,50 @@ export class CommunityPopup {
     );
     section.append(avatar, text);
     return section;
+  }
+
+  /** Liên kết Facebook cho tài khoản Google: sau đó đăng nhập bằng Facebook cũng vào đúng tài khoản này. */
+  private linkSection(): HTMLElement | null {
+    const links = this.links;
+    const linkFacebook = this.options.linkFacebook;
+    if (!links || !linkFacebook || !links.includes('google.com')) return null;
+    const box = el('section', 'community__section community__link');
+    if (links.includes('facebook.com')) {
+      box.append(el('p', 'community__ok', '✓ Đã liên kết Facebook'));
+      return box;
+    }
+    const button = el('button', BTN, 'Liên kết Facebook');
+    button.type = 'button';
+    // linkFacebook() phải được gọi ngay trong thao tác bấm (popup bị chặn nếu chờ await trước).
+    button.addEventListener('click', () => {
+      if (this.busy) return;
+      void this.linkWith(linkFacebook());
+    });
+    box.append(
+      button,
+      el('p', 'community__note', 'Liên kết để đăng nhập bằng Facebook vẫn vào đúng tài khoản này. Facebook đã có tài khoản chơi riêng thì không liên kết được.'),
+    );
+    return box;
+  }
+
+  private async linkWith(token: Promise<string>): Promise<void> {
+    this.busy = true;
+    try {
+      const result = await this.options.http.post<AccountLinks>('/me/links', { firebaseIdToken: await token });
+      this.links = result.providers;
+      this.options.toast('Đã liên kết Facebook.');
+      this.render();
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+      if (code.startsWith('auth/popup') || code === 'auth/cancelled-popup-request') return; // người chơi đóng cửa sổ Facebook
+      if (code === 'STATE_CONFLICT') {
+        this.options.toast('Facebook này đã gắn với một tài khoản chơi khác nên không liên kết được.');
+        return;
+      }
+      this.options.error(error);
+    } finally {
+      this.busy = false;
+    }
   }
 
   private async loadAvatar(path: string): Promise<string | null> {
@@ -247,6 +312,16 @@ export class CommunityPopup {
     return section;
   }
 
+  private copyCaption(): void {
+    const caption = pickShareCaption();
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    if (!clipboard) return;
+    clipboard.writeText(caption).then(
+      () => this.options.toast('Đã chép sẵn caption vui, dán vào bài đăng nhé!'),
+      () => undefined, // bị chặn clipboard thì thôi, vẫn chia sẻ bình thường
+    );
+  }
+
   private shareSection(view: CommunityView): HTMLElement {
     const section = el('section', 'community__section');
     section.append(el('strong', 'community__heading', 'Chia sẻ'));
@@ -260,6 +335,8 @@ export class CommunityPopup {
       const button = el('button', BTN, SHARE_LABEL[kind]);
       button.type = 'button';
       button.addEventListener('click', () => {
+        // Facebook không cho điền sẵn nội dung: chép một caption vui vào bộ nhớ tạm để người chơi dán vào bài (làm ngay trong thao tác bấm).
+        this.copyCaption();
         window.open(facebookShareUrl(shareUrl), '_blank', 'noopener,noreferrer,width=640,height=560');
         void this.act(() => this.options.http.post<CommunityView>('/me/community/share', { kind }));
       });

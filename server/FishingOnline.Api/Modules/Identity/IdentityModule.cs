@@ -107,6 +107,13 @@ public static class IdentityModule
         var me = app.MapGroup("/api/v1/me").RequireAuthorization();
         me.MapGet("", async (AuthService service, ICurrentPlayer player, CancellationToken ct) =>
             ApiResult.Ok(await service.GetProfileAsync(player.PlayerId, ct)));
+        me.MapGet("/links", async (AuthService service, ICurrentPlayer player, CancellationToken ct) =>
+            ApiResult.Ok(await service.GetLinksAsync(player.PlayerId, ct)));
+        me.MapPost("/links", async (LinkAccountRequest request, AuthService service, ICurrentPlayer player, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.FirebaseIdToken)) throw new GameException(ErrorCatalog.ValidationFailed);
+            return ApiResult.Ok(await service.LinkAsync(player.PlayerId, request.FirebaseIdToken, ct));
+        });
         me.MapPut("/display-name", async (DisplayNameRequest request, AuthService service, ICurrentPlayer player, CancellationToken ct) =>
             ApiResult.Ok(await service.RenameAsync(player.PlayerId, request.DisplayName, ct)));
         return app;

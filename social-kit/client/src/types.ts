@@ -7,6 +7,11 @@ export interface ShareCounts {
   group: number;
 }
 
+/** Các nhà cung cấp đã gắn vào tài khoản (GET/POST /me/links), ví dụ ['google.com', 'facebook.com']. */
+export interface AccountLinks {
+  providers: string[];
+}
+
 export interface CommunityView {
   /** Ảnh Google/Facebook đã lưu về Server (đường dẫn tương đối /api/v1/me/avatar?v=...); null khi chưa có. */
   avatarUrl: string | null;

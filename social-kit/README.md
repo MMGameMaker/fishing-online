@@ -26,7 +26,7 @@ social-kit/
 
 - Groups API đã bị gỡ ngày 22/4/2024: **không kiểm tra được ai đã vào nhóm**, không đọc được react hay bài đăng trong nhóm. "Đã vào nhóm" ở đây nghĩa là người chơi nhập đúng mã ghim trong nhóm; chỉ có ý nghĩa với nhóm riêng tư (nhóm công khai ai cũng thấy mã).
 - "Số lần chia sẻ" là số lần bấm nút trong game, không phải số bài thật trên Facebook.
-- Facebook và Google là hai UID Firebase khác nhau nên là hai tài khoản game riêng, trừ khi host làm liên kết tài khoản.
+- Facebook và Google là hai UID Firebase khác nhau nên là hai tài khoản game riêng, trừ khi host làm liên kết tài khoản. Popup có sẵn nút "Liên kết Facebook" cho tài khoản Google khi host truyền `linkFacebook` (lấy token bằng `facebookLinkIdToken()` của `createSocialAuth`, dùng Firebase app phụ nên không đổi phiên hiện tại) và có API `GET/POST /me/links`; phía server phần lưu liên kết do host làm (game: bảng `account_links` trong `AuthService`).
 - Claim `picture` của Facebook qua Firebase chưa được thử với Meta app thật.
 
 ## Tích hợp vào dự án khác

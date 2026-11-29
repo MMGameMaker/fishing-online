@@ -148,6 +148,8 @@ public sealed class FakeFirebaseVerifier : IFirebaseTokenVerifier
     {
         if (idToken.StartsWith("uid:", StringComparison.Ordinal))
             return Task.FromResult(new FirebaseIdentity("test-project", idToken[4..], "google.com"));
+        if (idToken.StartsWith("fb:", StringComparison.Ordinal))
+            return Task.FromResult(new FirebaseIdentity("test-project", idToken[3..], "facebook.com"));
         if (idToken.StartsWith("admin:", StringComparison.Ordinal))
             return Task.FromResult(new FirebaseIdentity("test-project", idToken, "google.com", idToken[6..], true, "totp"));
         if (idToken.StartsWith("admin-nomfa:", StringComparison.Ordinal))

@@ -32,6 +32,35 @@ public sealed class Account
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>
+/// Danh tính Firebase phụ gắn thêm vào một account (ví dụ account tạo bằng Google, liên kết thêm Facebook, 2026-11-28).
+/// Đăng nhập bằng danh tính phụ vào đúng account đó. Danh tính chính vẫn nằm trong <see cref="Account"/>.
+/// </summary>
+public sealed class AccountLink
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string FirebaseProjectId { get; set; } = string.Empty;
+    public string FirebaseUid { get; set; } = string.Empty;
+    public string Provider { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class AccountLinkConfig : IEntityTypeConfiguration<AccountLink>
+{
+    public void Configure(EntityTypeBuilder<AccountLink> entity)
+    {
+        entity.ToTable("account_links");
+        entity.HasKey(link => link.Id);
+        entity.Property(link => link.FirebaseProjectId).HasMaxLength(128);
+        entity.Property(link => link.FirebaseUid).HasMaxLength(128);
+        entity.Property(link => link.Provider).HasMaxLength(32);
+        entity.HasIndex(link => new { link.FirebaseProjectId, link.FirebaseUid }).IsUnique();
+        // Mỗi account chỉ liên kết một lần cho mỗi nhà cung cấp.
+        entity.HasIndex(link => new { link.AccountId, link.Provider }).IsUnique();
+    }
+}
+
 public sealed class AuthSession
 {
     public Guid Id { get; set; }
@@ -97,3 +126,8 @@ public sealed record LoginResponse(string AccessToken, DateTimeOffset ExpiresAt,
 public sealed record RefreshResponse(string AccessToken, DateTimeOffset ExpiresAt);
 
 public sealed record DisplayNameRequest(string DisplayName);
+
+public sealed record LinkAccountRequest(string FirebaseIdToken);
+
+/// <summary>Các nhà cung cấp đã gắn vào account: chính (lúc tạo) và các liên kết thêm, ví dụ ["google.com", "facebook.com"].</summary>
+public sealed record AccountLinksView(IReadOnlyList<string> Providers);

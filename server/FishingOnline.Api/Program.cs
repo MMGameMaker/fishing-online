@@ -1,3 +1,4 @@
+using FishingOnline.Api.Modules.Share;
 using FishingOnline.Api.Infrastructure;
 using FishingOnline.Api.Modules.Admin;
 using FishingOnline.Api.Modules.Bots;
@@ -102,6 +103,7 @@ if (hasDatabase)
     app.MapRanking();
     app.MapSocial();
     app.MapWardrobe();
+    app.MapShareModule();
     app.MapSocialKit(new SocialKitEndpointOptions { Ok = data => ApiResult.Ok(data), Configure = route => route.RequireAuthorization() });
     app.MapAdmin();
     // Nạp Gold thử cho tab "Nạp Gold" khi chưa có cổng thanh toán; không có ở môi trường khác.

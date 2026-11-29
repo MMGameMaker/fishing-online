@@ -84,6 +84,91 @@ public sealed class AuthTests(PostgresServer postgres) : GameTestBase(postgres)
         await hub.DisposeAsync();
     }
 
+    private async Task<HttpClient> SignedInAsync(string firebaseToken)
+    {
+        var login = await ReadDataAsync(await LoginAsync(firebaseToken));
+        var client = App.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", login.GetProperty("accessToken").GetString());
+        return client;
+    }
+
+    private static string[] Providers(JsonElement links) =>
+        links.GetProperty("providers").EnumerateArray().Select(item => item.GetString()!).ToArray();
+
+    [Fact]
+    public async Task LinkFacebook_ThenLoginWithFacebook_OpensSameAccount()
+    {
+        var google = await ReadDataAsync(await LoginAsync("uid:linker"));
+        var client = await SignedInAsync("uid:linker");
+        Assert.Equal(["google.com"], Providers(await ReadDataAsync(await client.GetAsync("/api/v1/me/links"))));
+
+        var linked = await ReadDataAsync(await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:linker-fb" }));
+        Assert.Equal(["google.com", "facebook.com"], Providers(linked));
+
+        var viaFacebook = await ReadDataAsync(await LoginAsync("fb:linker-fb"));
+        Assert.False(viaFacebook.GetProperty("isNew").GetBoolean());
+        Assert.Equal(
+            google.GetProperty("player").GetProperty("playerId").GetString(),
+            viaFacebook.GetProperty("player").GetProperty("playerId").GetString());
+    }
+
+    [Fact]
+    public async Task LinkFacebook_Twice_IsIdempotent()
+    {
+        var client = await SignedInAsync("uid:twice");
+        await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:twice-fb" });
+
+        var again = await ReadDataAsync(await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:twice-fb" }));
+
+        Assert.Equal(["google.com", "facebook.com"], Providers(again));
+        Assert.Equal(1, await App.WithDbAsync(db => db.Set<AccountLink>().CountAsync(row => row.FirebaseUid == "twice-fb")));
+    }
+
+    [Fact]
+    public async Task LinkFacebook_AlreadyOwnAccount_Conflicts()
+    {
+        // Facebook này đã có account riêng (đã chơi bằng Facebook): không tự gộp hai account.
+        await LoginAsync("fb:taken");
+        var client = await SignedInAsync("uid:wants-it");
+
+        await AssertErrorAsync(
+            await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:taken" }), 409, "STATE_CONFLICT");
+        Assert.Equal(["google.com"], Providers(await ReadDataAsync(await client.GetAsync("/api/v1/me/links"))));
+    }
+
+    [Fact]
+    public async Task LinkFacebook_LinkedToAnotherAccount_Conflicts()
+    {
+        var first = await SignedInAsync("uid:first-owner");
+        await first.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:shared" });
+        var second = await SignedInAsync("uid:second-owner");
+
+        await AssertErrorAsync(
+            await second.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:shared" }), 409, "STATE_CONFLICT");
+    }
+
+    [Fact]
+    public async Task LinkFacebook_SecondFacebookOnSameAccount_Conflicts()
+    {
+        var client = await SignedInAsync("uid:one-fb");
+        await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:first" });
+
+        await AssertErrorAsync(
+            await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:second" }), 409, "STATE_CONFLICT");
+    }
+
+    [Fact]
+    public async Task Link_BadTokenOrNoLogin_IsRejected()
+    {
+        var client = await SignedInAsync("uid:bad-link");
+        await AssertErrorAsync(
+            await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "garbage" }), 401, "UNAUTHENTICATED");
+        await AssertErrorAsync(
+            await client.PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "" }), 400, "VALIDATION_FAILED");
+        await AssertErrorAsync(
+            await App.CreateClient().PostAsJsonAsync("/api/v1/me/links", new { firebaseIdToken = "fb:x" }), 401, "UNAUTHENTICATED");
+    }
+
     [Fact]
     public async Task Hub_WithoutToken_IsRejected()
     {

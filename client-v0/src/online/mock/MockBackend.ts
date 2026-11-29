@@ -1659,6 +1659,13 @@ export class MockBackend {
         return this.inventory();
       case 'PUT /me/equipped-rod':
         return this.equipRod(String(body.rodId));
+      case 'POST /me/share-card':
+        return { id: '0'.repeat(32) };
+      case 'GET /me/links':
+        return this.accountLinks();
+      case 'POST /me/links':
+        this.facebookLinked = true;
+        return this.accountLinks();
       case 'GET /me/community':
         return this.communityView();
       case 'POST /me/community/join-click':
@@ -1971,6 +1978,13 @@ export class MockBackend {
       })),
       selectedSkinId: this.selectedSkinId,
     };
+  }
+
+  /** Liên kết Facebook của tài khoản Google trong mock (Server thật: bảng account_links). */
+  private facebookLinked = false;
+
+  private accountLinks(): { providers: string[] } {
+    return { providers: this.facebookLinked ? ['google.com', 'facebook.com'] : ['google.com'] };
   }
 
   /** Cộng đồng Facebook trong mock: nhóm/chia sẻ mẫu, mã xác nhận là FISH2026 (Server thật lấy từ cấu hình Community). */

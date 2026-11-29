@@ -239,9 +239,73 @@ public sealed class AuthService(
         }
     }
 
-    private Task<Account?> FindAccountAsync(FirebaseIdentity identity, CancellationToken ct) =>
-        db.Set<Account>().AsNoTracking()
-            .SingleOrDefaultAsync(row => row.FirebaseProjectId == identity.ProjectId && row.FirebaseUid == identity.Uid, ct);
+    /// <summary>Tìm account theo danh tính chính, không có thì theo danh tính đã liên kết thêm.</summary>
+    private async Task<Account?> FindAccountAsync(FirebaseIdentity identity, CancellationToken ct) =>
+        await db.Set<Account>().AsNoTracking()
+            .SingleOrDefaultAsync(row => row.FirebaseProjectId == identity.ProjectId && row.FirebaseUid == identity.Uid, ct)
+        ?? await db.Set<AccountLink>().AsNoTracking()
+            .Where(link => link.FirebaseProjectId == identity.ProjectId && link.FirebaseUid == identity.Uid)
+            .Join(db.Set<Account>().AsNoTracking(), link => link.AccountId, account => account.AccountId, (_, account) => account)
+            .SingleOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Gắn thêm một danh tính Firebase (ví dụ Facebook) vào account đang đăng nhập bằng Google. Sau đó đăng nhập bằng
+    /// danh tính nào cũng vào đúng account này. Danh tính đã thuộc account khác (kể cả account Facebook đã có tiến trình) thì
+    /// STATE_CONFLICT, không tự gộp hai account.
+    /// </summary>
+    public async Task<AccountLinksView> LinkAsync(Guid playerId, string firebaseIdToken, CancellationToken ct)
+    {
+        var identity = await verifier.VerifyAsync(firebaseIdToken, ct);
+        var account = await db.Set<Account>().AsNoTracking().SingleOrDefaultAsync(row => row.PlayerId == playerId, ct)
+            ?? throw new GameException("UNAUTHENTICATED");
+
+        var owner = await FindAccountAsync(identity, ct);
+        if (owner is not null)
+        {
+            // Chính danh tính này đã gắn vào account của mình thì coi như xong (bấm lại không lỗi).
+            if (owner.AccountId == account.AccountId) return await LinksAsync(account, ct);
+            throw new GameException("STATE_CONFLICT");
+        }
+        var providers = await LinksAsync(account, ct);
+        if (providers.Providers.Contains(identity.Provider)) throw new GameException("STATE_CONFLICT");
+
+        db.Add(new AccountLink
+        {
+            Id = Guid.CreateVersion7(),
+            AccountId = account.AccountId,
+            FirebaseProjectId = identity.ProjectId,
+            FirebaseUid = identity.Uid,
+            Provider = identity.Provider,
+            CreatedAt = time.GetUtcNow(),
+        });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (exception.UniqueConstraint() is not null)
+        {
+            db.ChangeTracker.Clear();
+            throw new GameException("STATE_CONFLICT");
+        }
+        return await LinksAsync(account, ct);
+    }
+
+    public async Task<AccountLinksView> GetLinksAsync(Guid playerId, CancellationToken ct)
+    {
+        var account = await db.Set<Account>().AsNoTracking().SingleOrDefaultAsync(row => row.PlayerId == playerId, ct)
+            ?? throw new GameException("UNAUTHENTICATED");
+        return await LinksAsync(account, ct);
+    }
+
+    private async Task<AccountLinksView> LinksAsync(Account account, CancellationToken ct)
+    {
+        var extra = await db.Set<AccountLink>().AsNoTracking()
+            .Where(link => link.AccountId == account.AccountId)
+            .OrderBy(link => link.CreatedAt)
+            .Select(link => link.Provider)
+            .ToListAsync(ct);
+        return new AccountLinksView([account.Provider, .. extra]);
+    }
 
     private async Task<IssuedTokens> OpenSessionAsync(Account account, bool rememberMe, CancellationToken ct)
     {

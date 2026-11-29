@@ -12,6 +12,14 @@ export { communityIconUrl } from '@social-kit';
 
 export function createCommunityPopup(options: { root: HTMLElement; services: Services }): CommunityPopup {
   const { root, services } = options;
+  // Mock không có Firebase: token giả, mock Server tự coi như đã liên kết. Server thật lấy token Facebook thật.
+  const linkFacebook = services.isMock
+    ? async () => 'mock'
+    : async () => (await import('../../../firebaseAuth.js')).facebookLinkIdToken();
+  // Nạp trước (SDK Facebook và module Firebase) để popup mở được ngay khi bấm nút liên kết.
+  if (!services.isMock) {
+    void import('../../../firebaseAuth.js').then((auth) => auth.prepareFacebook()).catch(() => undefined);
+  }
   return new CommunityPopup({
     root,
     http: services.api,
@@ -21,5 +29,6 @@ export function createCommunityPopup(options: { root: HTMLElement; services: Ser
     animateOut,
     designSize: { width: UI_DESIGN_WIDTH, height: UI_DESIGN_HEIGHT },
     closeIconUrl: CLOSE,
+    linkFacebook,
   });
 }
