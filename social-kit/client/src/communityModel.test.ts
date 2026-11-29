@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FISH_SHARE_CAPTIONS, fishShareCaption } from './fishShare';
+import { FISH_SHARE_CAPTION } from './fishShare';
 import { SHARE_CAPTIONS, pickShareCaption } from './shareCaptions';
 import { facebookShareUrl, groupLinkWithCaption, messengerShareUrl, normalizeGroupCode, providerLabel, safeHttpsUrl, sharesTotal } from './communityModel';
 
@@ -18,18 +18,8 @@ describe('shareCaptions', () => {
 });
 
 describe('fishShare', () => {
-  it('có 20 caption, mỗi caption có chỗ ghép tên cá', () => {
-    expect(FISH_SHARE_CAPTIONS).toHaveLength(20);
-    expect(new Set(FISH_SHARE_CAPTIONS).size).toBe(20);
-    expect(FISH_SHARE_CAPTIONS.every((caption) => caption.includes('{cá}'))).toBe(true);
-  });
-
-  it('ghép tên cá và không còn chỗ trống', () => {
-    for (let i = 0; i < 20; i += 1) {
-      const text = fishShareCaption('Cá Mòi', () => i / 20);
-      expect(text).toContain('Cá Mòi');
-      expect(text).not.toContain('{cá}');
-    }
+  it('lời rủ cố định', () => {
+    expect(FISH_SHARE_CAPTION).toBe('Hãy tham gia câu cá với tôi nào!');
   });
 
   it('hộp thoại chia sẻ tường kèm lời rủ qua tham số quote', () => {

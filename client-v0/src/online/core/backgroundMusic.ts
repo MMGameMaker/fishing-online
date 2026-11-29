@@ -88,8 +88,3 @@ export function startBackgroundMusic(): void {
   playNext();
 }
 
-export function stopBackgroundMusic(): void {
-  audio?.pause();
-  audio = null;
-  currentTrack = null;
-}

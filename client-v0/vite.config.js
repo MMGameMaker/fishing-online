@@ -28,9 +28,6 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
-      proxy: {
-        '/socket.io': { target: 'http://localhost:3001', ws: true },
-      },
       // Fixture Fishing Online nằm ngoài client-v0 (docs/v01/fixtures).
       fs: { allow: [repoDir] },
     },
@@ -38,7 +35,6 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
         input: {
-          main: fileURLToPath(new URL('./index.html', import.meta.url)),
           fishing: fileURLToPath(new URL('./fishing.html', import.meta.url)),
           pier: fileURLToPath(new URL('./pier.html', import.meta.url)),
           cabin: fileURLToPath(new URL('./cabin.html', import.meta.url)),
@@ -50,8 +46,6 @@ export default defineConfig(({ mode }) => {
       // dir '..' để vitest đọc cả test của SocialKit (ngoài client-v0).
       dir: '..',
       include: ['client-v0/src/online/**/*.test.ts', 'social-kit/client/src/**/*.test.ts'],
-      // Test của kit nằm ngoài root; cho vitest đọc.
-      dir: '..',
     },
   };
 });

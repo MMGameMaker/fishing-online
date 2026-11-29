@@ -139,7 +139,7 @@ public static partial class ShareModule
             <meta property="og:image:width" content="1200">
             <meta property="og:image:height" content="630">
             <meta name="twitter:card" content="summary_large_image">
-            <meta http-equiv="refresh" content="0;url={{enc(game)}}">
+            <script>location.replace({{System.Text.Json.JsonSerializer.Serialize(game)}});</script>
             </head>
             <body><a href="{{enc(game)}}">{{enc(title)}}</a></body>
             </html>
