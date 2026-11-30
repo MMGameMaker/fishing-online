@@ -9,9 +9,11 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import { facebookRedirectUrl, isMobileBrowser, parseFacebookRedirect } from './facebookRedirect';
+import { facebookAppIntentUrl, facebookRedirectUrl, isAndroidBrowser, isMobileBrowser, parseFacebookRedirect } from './facebookRedirect';
 
 const REDIRECT_STATE_KEY = 'fo.facebook.redirectState';
+/** Chờ app Facebook mở trước khi rơi về trang web. */
+const APP_OPEN_WAIT_MS = 2000;
 
 export interface FirebaseWebConfig {
   apiKey?: string;
@@ -164,7 +166,19 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
     }
     // Về lại đúng trang hiện tại, bỏ phần # cũ.
     const back = window.location.origin + window.location.pathname;
-    window.location.assign(facebookRedirectUrl(appId, back, state));
+    const webUrl = facebookRedirectUrl(appId, back, state);
+    // Android: thử mở app Facebook (intent), không có app thì Chrome tự mở trang web. Chỗ khác: chuyển trang web như thường.
+    if (isAndroidBrowser(navigator.userAgent)) {
+      window.location.assign(facebookAppIntentUrl(webUrl));
+      // Quay lại tab này từ app Facebook thì tải lại để thoát màn "Đang mở Facebook".
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && window.location.reload(), { once: true });
+      // App không mở được (trang vẫn đang hiện sau một lúc) thì mở Facebook web; app đã mở thì trang bị ẩn nên không làm gì.
+      window.setTimeout(() => {
+        if (document.visibilityState === 'visible') window.location.assign(webUrl);
+      }, APP_OPEN_WAIT_MS);
+    } else {
+      window.location.assign(webUrl);
+    }
     // Quay lại bằng nút Back (trang lấy từ bộ nhớ đệm) thì tải lại để thoát màn "Đang đăng nhập".
     window.addEventListener('pageshow', (event) => event.persisted && window.location.reload(), { once: true });
     return new Promise<string>(() => undefined);

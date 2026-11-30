@@ -5,7 +5,7 @@
 import type Phaser from 'phaser';
 import type { Services } from '../../core/services';
 import type { PlayerProfile } from '../../net/contract';
-import { showToast } from '../kit/components';
+import { showError, showToast } from '../kit/components';
 import { formatGold } from '../kit/format';
 import { animateIn, animateOut } from '../kit/motion';
 import { formatClock } from '../../scenes/lake/seatLogic';
@@ -15,8 +15,12 @@ import { InventoryPopup } from '../inventory/InventoryPopup';
 import { LeaderboardPopup } from '../leaderboard/LeaderboardPopup';
 import { ProfilePopup } from '../profile/ProfilePopup';
 import { FriendsPopup } from '../friends/FriendsPopup';
-import { safeHttpsUrl, type CommunityPopup } from '@social-kit';
-import { communityIconUrl, createCommunityPopup } from '../community/communityHost';
+import { safeHttpsUrl, type AccountLinks, type CommunityPopup } from '@social-kit';
+import {
+  communityIconUrl,
+  createCommunityPopup,
+  createFacebookLinker,
+} from '../community/communityHost';
 import { COIN_ART } from '../coinArt';
 import { ShopPopup } from '../shop/ShopPopup';
 import { faceElement } from '../../social/skinFace';
@@ -46,6 +50,8 @@ const MENU_ITEMS: readonly MenuItem[] = [
   { id: 'codex', label: 'Sổ tay cá', icon: 'Icon So tay.png' },
   // BOT-02 (2026-11-18): danh sách bạn. Icon thật do người dùng thêm 2026-11-19 (ảnh 1024x1024, thu về 56px).
   { id: 'friends', label: 'Bạn bè', icon: 'friend icon.png', smooth: true },
+  // Liên kết Facebook (2026-11-30): chỉ hiện cho tài khoản Google chưa liên kết, liên kết xong thì ẩn (applyAccountLinks).
+  { id: 'facebook', label: 'Liên kết Facebook', icon: 'Icon Facebook.png', smooth: true },
   // Cộng đồng Facebook (2026-11-27): ảnh tài khoản, vào nhóm, chia sẻ. Icon vẽ bằng canvas (data URL).
   { id: 'community', label: 'Cộng đồng', icon: communityIconUrl() },
   { id: 'settings', label: 'Cài đặt', icon: 'Icon Settings.png' },
@@ -152,6 +158,11 @@ export class HomeHud {
   private readonly community: CommunityPopup;
   /** Link nhóm Facebook, lấy sẵn lúc dựng HUD để bấm nút Cộng đồng mở được ngay (mở cửa sổ sau một lần chờ mạng sẽ bị trình duyệt chặn). */
   private groupUrl: string | null = null;
+  /** Các nhà cung cấp đã gắn vào tài khoản (GET /me/links); null khi chưa biết thì giữ ẩn nút Liên kết Facebook. */
+  private accountProviders: string[] | null = null;
+  private facebookSlot: HTMLButtonElement | null = null;
+  private linkingFacebook = false;
+  private readonly linkFacebook: () => Promise<string>;
   /** Chấm báo có lời mời kết bạn: trên nút mở menu và trên ô "Bạn bè". */
   // Ẩn sẵn; renderFriendDots hiện khi có lời mời (setDotShown).
   private readonly menuDot = hiddenDot();
@@ -180,6 +191,11 @@ export class HomeHud {
       openPlayer: options.openPlayer,
     });
     this.community = createCommunityPopup({ root: options.root, services: options.services });
+    this.linkFacebook = createFacebookLinker(options.services);
+    void options.services.api
+      .get<AccountLinks>('/me/links')
+      .then((links) => this.applyAccountLinks(links.providers, false))
+      .catch(() => undefined);
     void options.services.api
       .get<{ groupUrl: string | null }>('/me/community')
       .then((view) => (this.groupUrl = safeHttpsUrl(view.groupUrl)))
@@ -367,7 +383,12 @@ export class HomeHud {
     const previous = this.shownGold;
     this.shownGold = next;
     // Cửa hàng đang mở thì xu bay về ô Gold trong cửa hàng (ShopPopup), ô Gold ngoài HUD chỉ đổi số.
-    if (this.shop.isOpen || !Number.isFinite(next) || !Number.isFinite(previous) || next <= previous) {
+    if (
+      this.shop.isOpen ||
+      !Number.isFinite(next) ||
+      !Number.isFinite(previous) ||
+      next <= previous
+    ) {
       this.gold.textContent = formatGold(gold);
       return;
     }
@@ -405,6 +426,10 @@ export class HomeHud {
         ),
       );
       if (item.id === 'friends') slot.append(this.friendsDot);
+      if (item.id === 'facebook') {
+        this.facebookSlot = slot;
+        slot.hidden = !this.canLinkFacebook();
+      }
       slot.addEventListener('pointerenter', () => select(slot, item.label));
       slot.addEventListener('focus', () => select(slot, item.label));
       slot.addEventListener('click', () => {
@@ -424,6 +449,10 @@ export class HomeHud {
         } else if (item.id === 'shop') {
           void this.setMenuOpen(false);
           this.shop.open('sell');
+        } else if (item.id === 'facebook') {
+          // linkFacebook() phải chạy ngay trong thao tác bấm (popup Facebook bị chặn nếu chờ await trước).
+          void this.linkFacebookAccount(this.linkFacebook());
+          void this.setMenuOpen(false);
         } else if (item.id === 'community') {
           void this.setMenuOpen(false);
           // Tạm tắt popup Cộng đồng (Zen, 2026-11-30): bấm là vào thẳng nhóm Facebook. Bật lại popup bằng `void this.community.open()`.
@@ -449,6 +478,71 @@ export class HomeHud {
       if (event.target === this.menu) void this.setMenuOpen(false);
     });
     this.menu.hidden = true;
+  }
+
+  /** Tài khoản Google chưa liên kết Facebook thì mới hiện nút. */
+  private canLinkFacebook(): boolean {
+    const providers = this.accountProviders;
+    return (
+      providers !== null && providers.includes('google.com') && !providers.includes('facebook.com')
+    );
+  }
+
+  /** Cập nhật nút Liên kết Facebook theo danh sách liên kết; ẩn đi mờ dần có easing (animate = false: ẩn/hiện thẳng lúc dựng). */
+  private applyAccountLinks(providers: string[], animate = true): void {
+    this.accountProviders = providers;
+    const slot = this.facebookSlot;
+    if (!slot) return;
+    const show = this.canLinkFacebook();
+    if (show === !slot.hidden) return;
+    if (!animate) {
+      slot.hidden = !show;
+      return;
+    }
+    if (show) {
+      slot.hidden = false;
+      animateIn(slot, 'fade');
+    } else {
+      void animateOut(slot, 'fade').then(() => {
+        if (this.canLinkFacebook()) return;
+        slot.hidden = true;
+        // Ô đang chọn vừa biến mất: nhãn và viền chọn quay về ô đầu tiên còn hiện.
+        if (slot.classList.contains('home-menu__slot--active')) {
+          slot.classList.remove('home-menu__slot--active');
+          const first = this.menu.querySelector<HTMLButtonElement>(
+            '.home-menu__slot:not([hidden])',
+          );
+          first?.classList.add('home-menu__slot--active');
+          this.menuLabel.textContent = first?.getAttribute('aria-label') ?? '';
+        }
+      });
+    }
+  }
+
+  /** Gửi token Facebook lên Server để liên kết với tài khoản Google; xong thì ẩn nút. */
+  private async linkFacebookAccount(token: Promise<string>): Promise<void> {
+    if (this.linkingFacebook) return;
+    this.linkingFacebook = true;
+    const { root, services } = this.options;
+    try {
+      const result = await services.api.post<AccountLinks>('/me/links', {
+        firebaseIdToken: await token,
+      });
+      this.applyAccountLinks(result.providers);
+      showToast(root, 'Đã liên kết Facebook.');
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+      // Người chơi tự đóng cửa sổ Facebook thì im lặng.
+      if (code.startsWith('auth/popup') || code === 'auth/cancelled-popup-request') return;
+      if (code === 'STATE_CONFLICT') {
+        showToast(root, 'Facebook này đã gắn với một tài khoản chơi khác nên không liên kết được.');
+        return;
+      }
+      showError(root, error);
+    } finally {
+      this.linkingFacebook = false;
+    }
   }
 
   private renderFriendDots(incoming: number): void {

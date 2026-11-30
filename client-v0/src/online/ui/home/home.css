@@ -370,6 +370,11 @@
   transition: transform 120ms ease-out;
 }
 
+/* Ô ẩn (nút Liên kết Facebook sau khi liên kết xong) không chiếm chỗ: các ô sau dồn lên. */
+.home-menu__slot[hidden] {
+  display: none;
+}
+
 .home-menu__slot:active {
   transform: translateY(3px);
 }

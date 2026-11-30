@@ -5,6 +5,7 @@ import { isTouchDevice } from '../../core/device';
 import { UI_DESIGN_WIDTH } from '../../core/env';
 import { getServices, type Services } from '../../core/services';
 import { CharacterView } from '../../entities/CharacterView';
+import { ensureSkinTextures, queueSkinAtlases, skinReady } from '../../entities/characterArt';
 import { NpcNameFx, spawnCoinBurst } from '../../entities/NpcNameFx';
 import { newGreetState, pickLineIndex, stepGreeting, type GreetState } from './npcGreeting';
 import { FishingFlow } from '../../fishing/FishingFlow';
@@ -172,6 +173,12 @@ export class LakeScene extends Phaser.Scene {
   }
 
   preload(): void {
+    // Chỉ nạp skin đang cần: của mình và những người đã có trong hồ; người vào sau nạp qua loadSkinThenSync.
+    const state = getServices(this).store.getState();
+    queueSkinAtlases(this, [
+      state.session.profile?.selectedSkinId ?? 'skin_01',
+      ...Object.values(state.lake.players).map((player) => player.skinId),
+    ]);
     getLakeMapArt(this)?.preload(this);
     preloadEmotes(this);
     // Art riêng của pier.html: bong bóng Head Bubble.png và phím Sit Prompt F.png.
@@ -446,7 +453,8 @@ export class LakeScene extends Phaser.Scene {
       hub.on('RodChanged', ({ playerId, rodId }) => this.viewOf(playerId)?.setRod(rodId)),
       // Đổi ngoại hình (khung Ngoại hình): nhân vật của mình thay skin ngay; người khác đã nhận qua danh sách players.
       hub.on('SkinChanged', ({ playerId, skinId }) => {
-        if (playerId === this.myId) this.me.setSkin(skinId);
+        if (playerId === this.myId)
+          void ensureSkinTextures(this, [skinId]).then(() => this.sys.isActive() && this.me.setSkin(skinId));
       }),
       // Đổi trang phục (tab Trang phục của Cửa hàng): nhân vật của mình mặc ngay; người khác nhận qua danh sách players.
       hub.on('OutfitChanged', ({ playerId, hatId, topId, legsId, setId }) => {
@@ -904,9 +912,27 @@ export class LakeScene extends Phaser.Scene {
     }
   }
 
+  /** Skin đang nạp (tránh xếp hàng trùng). */
+  private readonly pendingSkins = new Set<string>();
+
+  /** Nạp skin của người chơi khác rồi đồng bộ lại danh sách để dựng/cập nhật nhân vật đó. */
+  private loadSkinThenSync(skinId: string): void {
+    if (this.pendingSkins.has(skinId)) return;
+    this.pendingSkins.add(skinId);
+    void ensureSkinTextures(this, [skinId]).then(() => {
+      this.pendingSkins.delete(skinId);
+      if (this.sys.isActive()) this.syncRemotes();
+    });
+  }
+
   private syncRemote(player: PlayerView, now: number): void {
     let remote = this.remotes.get(player.playerId);
     if (!remote) {
+      // Skin chưa nạp: nạp xong mới dựng (không để sprite vẽ tạm chiếm tên texture của skin thật).
+      if (!skinReady(this, player.skinId)) {
+        this.loadSkinThenSync(player.skinId);
+        return;
+      }
       remote = {
         view: new CharacterView(this, {
           x: player.x,
@@ -930,7 +956,8 @@ export class LakeScene extends Phaser.Scene {
     const fishSeat = player.seatId ? this.seatById(player.seatId) : undefined;
     remote.view.setSeated(player.seatId !== null || restSeat !== undefined);
     remote.view.setDepthOverride(restSeat?.depth ?? fishSeat?.depth ?? null);
-    remote.view.setSkin(player.skinId);
+    if (skinReady(this, player.skinId)) remote.view.setSkin(player.skinId);
+    else this.loadSkinThenSync(player.skinId);
     remote.view.setRod(player.rodId);
     remote.view.setTitle(player.titleId);
     remote.view.setOutfit(player.outfit);

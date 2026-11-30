@@ -27,9 +27,10 @@ export class BootScene extends Phaser.Scene {
     super(BOOT_SCENE);
   }
 
-  /** Nạp art nhân vật thỏ và cần câu trước khi vào hồ. */
+  /** Nạp NPC và cần câu; skin nhân vật nạp theo nhu cầu lúc vào hồ (trang debug nạp hết). */
   preload(): void {
-    preloadCharacterArt(this);
+    const scene = new URLSearchParams(window.location.search).get('scene');
+    preloadCharacterArt(this, scene === 'char-debug' || scene === 'ui-demo');
   }
 
   create(): void {

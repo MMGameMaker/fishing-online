@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facebookRedirectUrl, isMobileBrowser, parseFacebookRedirect } from './facebookRedirect';
+import { facebookAppIntentUrl, facebookRedirectUrl, isAndroidBrowser, isMobileBrowser, parseFacebookRedirect } from './facebookRedirect';
 
 describe('facebookRedirect', () => {
   it('nhận ra điện thoại, không nhận máy tính', () => {
@@ -17,6 +17,16 @@ describe('facebookRedirect', () => {
     expect(url.searchParams.get('response_type')).toBe('token');
     expect(url.searchParams.get('scope')).toBe('public_profile');
     expect(url.searchParams.get('state')).toBe('abc');
+  });
+
+  it('intent mở app Facebook trên Android có đường lùi về trang web', () => {
+    const web = facebookRedirectUrl('123', 'https://x.y/pier.html', 'abc');
+    const intent = facebookAppIntentUrl(web);
+    expect(intent.startsWith('intent://www.facebook.com/v21.0/dialog/oauth?')).toBe(true);
+    expect(intent).toContain('#Intent;scheme=https;package=com.facebook.katana;');
+    expect(intent).toContain(`S.browser_fallback_url=${encodeURIComponent(web)};end`);
+    expect(isAndroidBrowser('Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe(true);
+    expect(isAndroidBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)')).toBe(false);
   });
 
   it('nhận token khi state khớp và gỡ tham số khỏi địa chỉ', () => {

@@ -21,6 +21,16 @@ export function facebookRedirectUrl(appId: string, redirectUri: string, state: s
   return `https://www.facebook.com/${FACEBOOK_GRAPH_VERSION}/dialog/oauth?${query.toString()}`;
 }
 
+/** Android (Chrome): thử mở thẳng app Facebook bằng intent; máy không có app thì Chrome tự mở `webUrl`. Thử nghiệm, chưa có tài liệu xác nhận app Facebook xử lý được link đăng nhập này. */
+export function facebookAppIntentUrl(webUrl: string): string {
+  const url = new URL(webUrl);
+  return `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=https;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+}
+
+export function isAndroidBrowser(userAgent: string): boolean {
+  return /android/i.test(userAgent);
+}
+
 export interface FacebookRedirectResult {
   /** Địa chỉ đã gỡ các tham số của Facebook, để thay vào thanh địa chỉ. */
   cleanUrl: string;

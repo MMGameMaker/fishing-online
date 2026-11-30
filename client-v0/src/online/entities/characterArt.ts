@@ -85,9 +85,16 @@ export interface BakedCharacterData {
   bobber?: Record<string, { x: number; y: number }>;
 }
 
-/** Gọi trong preload của scene khởi động. */
-export function preloadCharacterArt(scene: Phaser.Scene): void {
-  for (const id of [...BAKED_SKINS, ...BAKED_BOT_SKINS, ...BAKED_WHITE_SKINS, ...BAKED_NPC_SKINS]) {
+/**
+ * Gọi trong preload của scene khởi động: chỉ nạp NPC và cần câu. Skin người chơi/bot nạp theo nhu cầu (queueSkinAtlases lúc vào hồ,
+ * ensureSkinTextures khi có người mới) vì mỗi sheet 1920x560 chiếm ~4,3 MB bộ nhớ đồ họa: nạp hết 39 sheet (~160 MB) làm game
+ * đứng hình lúc khởi động, nhất là trên điện thoại (2026-11-30). `all` nạp hết, cho các trang debug.
+ */
+export function preloadCharacterArt(scene: Phaser.Scene, all = false): void {
+  const ids: readonly string[] = all
+    ? [...BAKED_SKINS, ...BAKED_BOT_SKINS, ...BAKED_WHITE_SKINS, ...BAKED_NPC_SKINS]
+    : BAKED_NPC_SKINS;
+  for (const id of ids) {
     if (!scene.textures.exists(id))
       scene.load.atlas(id, `${SKIN_DIR}${id}.png`, `${SKIN_DIR}${id}.json`);
   }
@@ -95,6 +102,63 @@ export function preloadCharacterArt(scene: Phaser.Scene): void {
     if (!scene.textures.exists(id))
       scene.load.atlas(id, `${ROD_DIR}${id}.png`, `${ROD_DIR}${id}.json`);
   }
+}
+
+/** Skin có file sheet thật để nạp theo nhu cầu (NPC luôn nạp sẵn ở màn khởi động). */
+const LAZY_SKIN_ATLASES: ReadonlySet<string> = new Set<string>([...BAKED_SKINS, ...BAKED_BOT_SKINS, ...BAKED_WHITE_SKINS]);
+/** Sheet nạp lỗi: bỏ cuộc (vẽ tạm) thay vì thử lại mãi. */
+const failedAtlases = new Set<string>();
+
+/** Sheet gốc cần có để vẽ skin này (skin có hậu tố màu dùng sheet bản trắng); null nếu không có art thật (vẽ tạm như trước). */
+export function skinAtlasOf(skinId: string): string | null {
+  const { base } = parseSkinId(skinId);
+  return LAZY_SKIN_ATLASES.has(base) ? base : null;
+}
+
+/** Đã dựng được skin này chưa: không cần sheet, sheet đã nạp, hoặc nạp lỗi (dùng bản vẽ tạm). */
+export function skinReady(scene: Phaser.Scene, skinId: string): boolean {
+  const atlas = skinAtlasOf(skinId);
+  return atlas === null || scene.textures.exists(atlas) || failedAtlases.has(atlas);
+}
+
+/** Xếp hàng nạp các sheet còn thiếu vào loader của scene (gọi trong preload). Trả danh sách đã xếp. */
+export function queueSkinAtlases(scene: Phaser.Scene, skinIds: Iterable<string | null | undefined>): string[] {
+  const queued: string[] = [];
+  for (const skinId of skinIds) {
+    const atlas = skinId ? skinAtlasOf(skinId) : null;
+    if (!atlas || queued.includes(atlas) || failedAtlases.has(atlas) || scene.textures.exists(atlas)) continue;
+    scene.load.atlas(atlas, `${SKIN_DIR}${atlas}.png`, `${SKIN_DIR}${atlas}.json`);
+    queued.push(atlas);
+  }
+  return queued;
+}
+
+const loadChains = new WeakMap<Phaser.Scene, Promise<void>>();
+
+/**
+ * Nạp theo nhu cầu khi scene đang chạy (người mới vào hồ, đổi skin). Các lần nạp xếp hàng nối đuôi nhau vì loader của scene
+ * chỉ chạy một lượt một lúc. Xong (kể cả lỗi) thì resolve; sheet lỗi được đánh dấu để skinReady trả true và dùng bản vẽ tạm.
+ */
+export function ensureSkinTextures(scene: Phaser.Scene, skinIds: Iterable<string | null | undefined>): Promise<void> {
+  const ids = [...skinIds];
+  const run = () =>
+    new Promise<void>((resolve) => {
+      const queued = queueSkinAtlases(scene, ids);
+      if (queued.length === 0) return resolve();
+      const loader = scene.load;
+      const onError = (file: { key: string }) => {
+        if (queued.includes(file.key)) failedAtlases.add(file.key);
+      };
+      loader.on('loaderror', onError);
+      loader.once('complete', () => {
+        loader.off('loaderror', onError);
+        resolve();
+      });
+      loader.start();
+    });
+  const next = (loadChains.get(scene) ?? Promise.resolve()).then(run);
+  loadChains.set(scene, next.catch(() => undefined));
+  return next;
 }
 
 /** Chép khung (kèm điểm neo ở chân) và dữ liệu bake từ texture nguồn sang texture canvas mới cùng bố cục. */
