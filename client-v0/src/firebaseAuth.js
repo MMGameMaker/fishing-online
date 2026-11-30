@@ -14,6 +14,7 @@ const auth = createSocialAuth(() => {
 
 export const googleIdToken = () => auth.googleIdToken();
 export const facebookIdToken = () => auth.facebookIdToken();
+export const facebookRedirectNow = () => auth.redirectFacebookNow();
 export const prepareFacebook = () => auth.prepareFacebook();
 export const facebookLinkIdToken = () => auth.facebookLinkIdToken();
 export const currentProviderId = () => auth.currentProviderId();

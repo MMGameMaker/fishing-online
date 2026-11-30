@@ -21,7 +21,6 @@ export interface FishShareOptions {
   iconSrc?: string;
   /** Meta App ID; có thì dùng dialog/share để điền sẵn lời vào ô viết bài. */
   appId?: string;
-  toast(message: string): void;
   /** Gọi sau khi bấm (ví dụ để Server đếm lượt chia sẻ); lỗi tự xử lý ở phía gọi. */
   onShared?(target: FishShareTarget): void;
 }
@@ -49,10 +48,8 @@ export function createFishShareBar(options: FishShareOptions): HTMLElement {
     event.stopPropagation();
     const shareUrl = typeof options.shareUrl === 'function' ? options.shareUrl() : options.shareUrl;
     const caption = fishShareCaption(options.fishName);
-    void navigator.clipboard?.writeText(caption).then(
-      () => options.toast('Đã chép lời rủ, nếu ô đăng bài trống thì dán (Ctrl+V) vào nhé!'),
-      () => undefined, // clipboard bị chặn thì vẫn chia sẻ bình thường
-    );
+    // Chép lời rủ vào bộ nhớ tạm làm dự phòng, không báo gì (Zen, 2026-11-30: hộp thoại Facebook đã điền sẵn lời).
+    void navigator.clipboard?.writeText(caption).catch(() => undefined);
     window.open(facebookFeedDialogUrl(shareUrl, caption, options.appId), '_blank', 'noopener,noreferrer,width=640,height=560');
     options.onShared?.('feed');
   });

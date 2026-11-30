@@ -75,6 +75,11 @@ export interface SocialAuth {
    * lấy token xong là đăng xuất app phụ). Popup/FB.login phải mở ngay trong thao tác bấm.
    */
   facebookLinkIdToken(): Promise<string>;
+  /**
+   * Trên điện thoại: chuyển sang Facebook NGAY (đồng bộ, không await) và trả true. Phải gọi thẳng trong sự kiện bấm: trình duyệt chỉ
+   * cho mở app Facebook (universal link / intent) khi chuyển trang xảy ra trong thao tác bấm. Máy tính hoặc thiếu App ID thì trả false.
+   */
+  redirectFacebookNow(): boolean;
   /** Nạp trước Facebook SDK (gọi khi hiện màn đăng nhập). Lỗi thì bỏ qua: facebookIdToken sẽ thử lại hoặc báo lỗi. */
   prepareFacebook(): Promise<void>;
   /** 'google.com' | 'facebook.com', hoặc null khi chưa đăng nhập. */
@@ -200,6 +205,12 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
     async googleIdToken() {
       const credential = await signInWithPopup(auth(), new GoogleAuthProvider());
       return credential.user.getIdToken();
+    },
+    redirectFacebookNow() {
+      const appId = getConfig().facebookAppId;
+      if (!appId || !isMobileBrowser(navigator.userAgent)) return false;
+      void facebookRedirect(appId).catch(() => undefined);
+      return true;
     },
     async prepareFacebook() {
       const appId = getConfig().facebookAppId;

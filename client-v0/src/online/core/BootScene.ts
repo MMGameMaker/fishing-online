@@ -120,14 +120,26 @@ export class BootScene extends Phaser.Scene {
 
   /** Khung Đăng nhập với hai nút Google và Facebook (Facebook từ 2026-11-27); popup phải mở ngay trong thao tác bấm. */
   private showLoginScreen(status: Phaser.GameObjects.Text, screens: BootScreens, error?: string): void {
+    // Module đăng nhập, nạp sẵn lúc hiện khung để bấm Facebook trên điện thoại chuyển trang được ngay trong thao tác bấm.
+    let auth: typeof import('../../firebaseAuth.js') | null = null;
     const start = (provider: LoginProvider) => () => {
+      // Điện thoại: chuyển thẳng sang Facebook (app nếu máy có, không thì trang web) khi còn trong thao tác bấm.
+      if (provider === 'facebook' && auth?.facebookRedirectNow()) {
+        screens.showLoading('Đang mở Facebook...', 20);
+        return;
+      }
       screens.showLoading('Đang đăng nhập...', 20);
       void this.login(status, true, provider);
     };
     screens.showLogin(start('google'), error, start('facebook'));
     // Nạp trước Facebook SDK để FB.login mở được ngay trong thao tác bấm (lỗi thì bỏ qua, bấm nút sẽ báo).
     if (!getServices(this).isMock || this.usesGoogle()) {
-      void import('../../firebaseAuth.js').then((auth) => auth.prepareFacebook()).catch(() => undefined);
+      void import('../../firebaseAuth.js')
+        .then((module) => {
+          auth = module;
+          return module.prepareFacebook();
+        })
+        .catch(() => undefined);
     }
   }
 

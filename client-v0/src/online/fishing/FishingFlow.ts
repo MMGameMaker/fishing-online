@@ -508,7 +508,8 @@ export class FishingFlow {
     link.searchParams.set('i', FISH_ART_FILES[result.speciesId] ?? result.speciesId);
     let shareUrl = link.toString();
     // Vẽ thẻ nhận cá thành ảnh và đẩy lên Server; xong thì link chia sẻ trỏ vào ảnh thẻ (lúc chưa xong dùng ảnh cá mặc định).
-    void this.uploadShareCard(card, result).then((id) => {
+    const blobPromise = this.renderShareBlob(card, result);
+    void this.uploadShareCard(blobPromise).then((id) => {
       if (!id) return;
       link.searchParams.set('c', id);
       shareUrl = link.toString();
@@ -519,17 +520,16 @@ export class FishingFlow {
       shareUrl: () => shareUrl,
       iconSrc: '/assets/ui/share.png',
       appId: import.meta.env.VITE_FACEBOOK_APP_ID,
-      toast: (message) => showToast(this.root, message),
       onShared: (target) => {
         void this.services.api.post('/me/community/share', { kind: target }).catch(() => undefined);
       },
     });
   }
 
-  /** Ảnh thẻ cá cho bài chia sẻ; lỗi (mạng, bị giới hạn lượt) thì trả null và dùng ảnh cá mặc định. */
-  private async uploadShareCard(card: ResultCard, result: AttemptResult): Promise<string | null> {
+  /** Vẽ thẻ nhận cá thành ảnh PNG 1200x630; null nếu trình duyệt không xuất được. */
+  private async renderShareBlob(card: ResultCard, result: AttemptResult): Promise<Blob | null> {
     try {
-      const blob = await renderShareCardImage({
+      return await renderShareCardImage({
         card,
         rarity: result.rarity,
         isNew: result.isNew,
@@ -538,6 +538,16 @@ export class FishingFlow {
         fishSrc: fishArtUrl(result.speciesId),
         coinSrc: this.pier.catchCardCoin,
       });
+    } catch (error) {
+      console.warn('Không vẽ được ảnh thẻ để chia sẻ', error);
+      return null;
+    }
+  }
+
+  /** Đẩy ảnh thẻ lên Server; lỗi (mạng, bị giới hạn lượt) thì trả null và dùng ảnh cá mặc định. */
+  private async uploadShareCard(blobPromise: Promise<Blob | null>): Promise<string | null> {
+    try {
+      const blob = await blobPromise;
       if (!blob) return null;
       const { id } = await this.services.api.post<{ id: string }>('/me/share-card', { png: await blobToBase64(blob) });
       return id;

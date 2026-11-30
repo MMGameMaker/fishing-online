@@ -1,5 +1,6 @@
 export function googleIdToken(): Promise<string>;
 export function facebookIdToken(): Promise<string>;
+export function facebookRedirectNow(): boolean;
 export function prepareFacebook(): Promise<void>;
 export function facebookLinkIdToken(): Promise<string>;
 export function currentProviderId(): Promise<string | null>;
