@@ -30,6 +30,13 @@ export interface PierObject {
   by?: number;
   /** Độ sâu đặt sẵn: thùng trên đỉnh chồng nằm ngay trên đáy các thùng nó đè lên. */
   d?: number;
+  /**
+   * Vẽ thêm một lớp phía trước: phần ảnh từ hàng `frontFrom` (toạ độ khung nguồn) trở xuống được vẽ lại ở độ sâu
+   * `frontDepth`. Dùng cho bàn picnic: mặt bàn nằm sau người ngồi (thấy mặt), còn mép trước và chân bàn nằm trước
+   * người ngồi (chân người ngồi lọt sau chân bàn thay vì đè lên mặt bàn).
+   */
+  frontFrom?: number;
+  frontDepth?: number;
 }
 
 export interface PierMapData {

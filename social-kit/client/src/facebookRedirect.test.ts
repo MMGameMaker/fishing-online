@@ -10,7 +10,7 @@ describe('facebookRedirect', () => {
 
   it('địa chỉ đăng nhập chỉ xin public_profile và dùng response_type=token', () => {
     const url = new URL(facebookRedirectUrl('123', 'https://x.y/pier.html', 'abc'));
-    expect(url.host).toBe('m.facebook.com');
+    expect(url.host).toBe('www.facebook.com');
     expect(url.pathname).toBe('/v21.0/dialog/oauth');
     expect(url.searchParams.get('client_id')).toBe('123');
     expect(url.searchParams.get('redirect_uri')).toBe('https://x.y/pier.html');

@@ -7935,7 +7935,9 @@
       "w": 32,
       "h": 48,
       "layer": 1,
-      "by": 624
+      "by": 624,
+      "frontFrom": 36,
+      "frontDepth": 624.7
     },
     {
       "sheet": "town",
@@ -8095,7 +8097,9 @@
       "w": 32,
       "h": 48,
       "layer": 1,
-      "by": 704
+      "by": 704,
+      "frontFrom": 36,
+      "frontDepth": 704.7
     },
     {
       "sheet": "town",

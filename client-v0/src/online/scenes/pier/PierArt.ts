@@ -287,6 +287,14 @@ export class PierArt implements LakeMapArt {
     }
   }
 
+  /** Lớp trước của vật thể (xem PierObject.frontFrom): chỉ phần ảnh từ hàng `frontFrom` trở xuống, ở độ sâu riêng. */
+  private createFrontLayer(scene: Phaser.Scene, o: PierMapData['objects'][number]): void {
+    const front = scene.add.image(o.x, o.y, o.sheet, o.frame).setOrigin(0).setDepth(o.frontDepth!);
+    // setCrop tính theo khung đã cắt viền trong suốt; frame.y là phần viền trên bị cắt.
+    const from = Math.max(0, o.frontFrom! - front.frame.y);
+    front.setCrop(0, from, front.frame.width, Math.max(0, front.frame.height - from));
+  }
+
   /** Bờ nước, bóng object, cây, nhà, thuyền, bàn ghế… đặt đúng toạ độ trong ảnh gốc. */
   private createObjects(scene: Phaser.Scene): void {
     for (const o of MAP.objects) {
@@ -302,6 +310,7 @@ export class PierArt implements LakeMapArt {
       } else {
         scene.add.image(o.x, o.y, o.sheet, o.frame).setOrigin(0).setDepth(depth);
       }
+      if (o.frontFrom !== undefined && o.frontDepth !== undefined) this.createFrontLayer(scene, o);
     }
   }
 }

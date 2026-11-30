@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FISH_SHARE_CAPTION, fishShareCaption } from './fishShare';
 import { SHARE_CAPTIONS, pickShareCaption } from './shareCaptions';
-import { facebookFeedDialogUrl, facebookShareUrl, groupLinkWithCaption, messengerShareUrl, normalizeGroupCode, providerLabel, safeHttpsUrl, sharesTotal } from './communityModel';
+import { facebookFeedDialogUrl, facebookMobileShareUrl, facebookShareUrl, groupLinkWithCaption, messengerShareUrl, normalizeGroupCode, providerLabel, safeHttpsUrl, sharesTotal } from './communityModel';
 
 describe('shareCaptions', () => {
   it('có 25 caption không rỗng, không trùng', () => {
@@ -36,6 +36,10 @@ describe('fishShare', () => {
     expect(url.searchParams.get('href')).toBe('https://x.y/a');
     expect(url.searchParams.get('quote')).toBe('Vào câu nhé');
     expect(facebookFeedDialogUrl('https://x.y/a', 'Vào câu nhé', undefined)).toBe(facebookShareUrl('https://x.y/a', 'Vào câu nhé'));
+  });
+
+  it('địa chỉ chia sẻ cho điện thoại dùng www.facebook.com', () => {
+    expect(facebookMobileShareUrl('https://x.y/a?b=1')).toBe('https://www.facebook.com/sharer.php?u=https%3A%2F%2Fx.y%2Fa%3Fb%3D1');
   });
 
   it('hộp thoại chia sẻ tường kèm lời rủ qua tham số quote', () => {
