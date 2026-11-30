@@ -1994,7 +1994,7 @@ export class MockBackend {
     return {
       avatarUrl: null,
       avatarProvider: null,
-      groupUrl: 'https://www.facebook.com/groups/1663456675430943',
+      groupUrl: 'https://www.facebook.com/groups/29720224997661188',
       shareUrl: 'https://example.com/fishing-online',
       groupCodeEnabled: true,
       joinLinkClicked: this.community.joinClicked,

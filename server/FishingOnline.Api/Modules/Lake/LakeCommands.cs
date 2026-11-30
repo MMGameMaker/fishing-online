@@ -50,7 +50,19 @@ public sealed class LakeCommands(
             var now = time.GetUtcNow();
             if (room.Find(playerId) is { } existing)
             {
-                if (existing.ConnectionId != connectionId) existing.Abort();
+                if (existing.ConnectionId != connectionId)
+                {
+                    // Đăng nhập ở nơi khác: báo cho kết nối cũ biết lý do (Client hiện thông báo và không tự nối lại) rồi mới ngắt.
+                    try
+                    {
+                        await room.Client(existing.ConnectionId).SendAsync("SessionReplaced", new { });
+                    }
+                    catch (Exception)
+                    {
+                        // Kết nối cũ đã chết: không cần báo, vẫn ngắt như thường.
+                    }
+                    existing.Abort();
+                }
                 existing.ConnectionId = connectionId;
                 existing.Abort = abort;
                 existing.Online = true;

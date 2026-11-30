@@ -22,6 +22,7 @@ import { getLakeMapArt } from './mapArt';
 import type { CelebrationKind } from '../../entities/celebrations';
 import type { ExpressionKind } from '../../entities/faceExpression';
 import { MoveSender, RemoteMotion, directionFromVector } from './movement';
+import { showSessionReplaced } from '../../ui/session/SessionReplacedPopup';
 import {
   LAKE_EMPTY_BANNER,
   NEAR_SEAT_PX,
@@ -405,6 +406,14 @@ export class LakeScene extends Phaser.Scene {
   private watchConnection(): void {
     const watch = new ConnectionWatch({ root: this.root, hub: this.services.hub });
     this.cleanups.push(() => watch.destroy());
+    // Đăng nhập ở nơi khác: Server báo rồi ngắt kết nối này. Không tự nối lại (không thì hai máy giành nhau), hiện thông báo.
+    this.cleanups.push(
+      this.services.hub.on('SessionReplaced', () => {
+        watch.destroy();
+        void this.services.hub.stop().catch(() => undefined);
+        showSessionReplaced({ root: this.root });
+      }),
+    );
   }
 
   /** Khung trò chuyện + biểu cảm; tin và emoji hiện thêm trên đầu nhân vật của người gửi. */

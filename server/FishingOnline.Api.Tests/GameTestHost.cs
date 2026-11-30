@@ -166,7 +166,7 @@ public sealed class GameApp : WebApplicationFactory<Program>
         "FailShown",
         "SkinChanged", "ChatReceived", "EmojiReceived", "CatchAnnounced", "RodChanged",
         "DirectMessageReceived", "FriendRequestReceived", "FriendAdded", "FriendRemoved",
-        "TradeReceived", "TradeUpdated",
+        "TradeReceived", "TradeUpdated", "SessionReplaced",
     ];
 
     public required string ConnectionString { get; init; }

@@ -36,6 +36,23 @@ public sealed class AuthTests(PostgresServer postgres) : GameTestBase(postgres)
     }
 
     [Fact]
+    public async Task SecondConnection_SamePlayer_KicksFirstWithSessionReplaced()
+    {
+        await using var first = await App.ConnectAsync();
+        await first.OkAsync("JoinLake");
+        await using var second = await App.ConnectAsync(first.PlayerId);
+        await second.OkAsync("JoinLake");
+
+        // Kết nối cũ nhận lý do rồi bị ngắt; kết nối mới vẫn ở trong hồ.
+        await first.WaitForAsync("SessionReplaced");
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (first.Connection.State == Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        Assert.NotEqual(Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected, first.Connection.State);
+        Assert.Equal(Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected, second.Connection.State);
+    }
+
+    [Fact]
     public async Task BadFirebaseToken_Returns401()
     {
         await AssertErrorAsync(await LoginAsync("garbage"), 401, "UNAUTHENTICATED");

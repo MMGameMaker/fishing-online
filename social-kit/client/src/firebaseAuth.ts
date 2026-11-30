@@ -9,6 +9,9 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
+import { facebookRedirectUrl, isMobileBrowser, parseFacebookRedirect } from './facebookRedirect';
+
+const REDIRECT_STATE_KEY = 'fo.facebook.redirectState';
 
 export interface FirebaseWebConfig {
   apiKey?: string;
@@ -116,9 +119,55 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
       ),
     );
   };
-  /** Đăng nhập Facebook vào `instance` rồi trả Firebase ID token. */
-  const facebookToken = async (instance: ReturnType<typeof getAuth>) => {
+  /**
+   * Nhận kết quả đăng nhập Facebook kiểu chuyển trang (điện thoại): game được mở lại với access token trong địa chỉ,
+   * đổi lấy phiên Firebase. Chạy một lần cho mỗi lần tải trang.
+   */
+  let redirectConsumed: Promise<void> | null = null;
+  const consumeFacebookRedirect = (instance: ReturnType<typeof getAuth>): Promise<void> => {
+    redirectConsumed ??= (async () => {
+      let expected: string | null = null;
+      try {
+        expected = sessionStorage.getItem(REDIRECT_STATE_KEY);
+      } catch {
+        return;
+      }
+      const result = parseFacebookRedirect(window.location.href, expected);
+      if (!result) return;
+      try {
+        sessionStorage.removeItem(REDIRECT_STATE_KEY);
+      } catch {
+        // bỏ qua
+      }
+      history.replaceState(null, '', result.cleanUrl);
+      if (!result.accessToken) return; // người chơi huỷ: về màn đăng nhập
+      try {
+        await signInWithCredential(instance, FacebookAuthProvider.credential(result.accessToken));
+      } catch (error) {
+        console.warn('Không đổi được token Facebook lấy phiên đăng nhập', error);
+      }
+    })();
+    return redirectConsumed;
+  };
+  /** Chuyển sang Facebook (app nếu máy có, không thì trang web); trang sẽ được tải lại nên Promise không bao giờ xong. */
+  const facebookRedirect = (appId: string): Promise<string> => {
+    const state = crypto.randomUUID();
+    try {
+      sessionStorage.setItem(REDIRECT_STATE_KEY, state);
+    } catch {
+      throw new Error('Trình duyệt chặn lưu tạm, không đăng nhập Facebook được');
+    }
+    // Về lại đúng trang hiện tại, bỏ phần # cũ.
+    const back = window.location.origin + window.location.pathname;
+    window.location.assign(facebookRedirectUrl(appId, back, state));
+    // Quay lại bằng nút Back (trang lấy từ bộ nhớ đệm) thì tải lại để thoát màn "Đang đăng nhập".
+    window.addEventListener('pageshow', (event) => event.persisted && window.location.reload(), { once: true });
+    return new Promise<string>(() => undefined);
+  };
+  /** Đăng nhập Facebook vào `instance` rồi trả Firebase ID token. `redirect` cho phép chuyển trang trên điện thoại. */
+  const facebookToken = async (instance: ReturnType<typeof getAuth>, redirect = false) => {
     const appId = getConfig().facebookAppId;
+    if (appId && redirect && isMobileBrowser(navigator.userAgent)) return facebookRedirect(appId);
     if (appId) {
       // Facebook SDK chỉ xin public_profile (tên và ảnh), rồi đổi access token lấy phiên Firebase. Server không dùng email.
       const fb = await loadFacebookSdk(appId);
@@ -144,6 +193,7 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
   const ready = async () => {
     const instance = auth();
     await instance.authStateReady();
+    await consumeFacebookRedirect(instance);
     return instance;
   };
   return {
@@ -156,7 +206,7 @@ export function createSocialAuth(getConfig: () => FirebaseWebConfig): SocialAuth
       if (appId) await loadFacebookSdk(appId);
     },
     async facebookIdToken() {
-      return facebookToken(auth());
+      return facebookToken(auth(), true);
     },
     async facebookLinkIdToken() {
       const linkAuth = authFor('link');

@@ -304,19 +304,9 @@ public sealed class BotAgent(Guid playerId, string displayName, string skinId, s
     /// <summary>Kết quả một chặng đi: đã đi bao lâu (ms), và có bị chặn giữa đường (đứng yên quá 0,5 giây) không.</summary>
     private readonly record struct Leg(int Ms, bool Blocked);
 
-    /// <summary>Đi hết các điểm của đường; bị chặn ở điểm nào (hoặc được bảo đứng dậy) thì dừng ngay và báo Blocked.</summary>
-    private async Task<Leg> WalkRouteAsync(IReadOnlyList<BotMap.MapPoint> route, CancellationToken ct, bool stopOnStand = false)
-    {
-        var spent = 0;
-        foreach (var point in route)
-        {
-            if (stopOnStand && standRequested) return new Leg(spent, true);
-            var leg = await MoveToAsync(point.X, point.Y, ct);
-            spent += leg.Ms;
-            if (leg.Blocked) return new Leg(spent, true);
-        }
-        return new Leg(spent, false);
-    }
+    /// <summary>Đi hết các điểm của đường; bị chặn (hoặc được bảo đứng dậy) thì dừng ngay và báo Blocked.</summary>
+    private Task<Leg> WalkRouteAsync(IReadOnlyList<BotMap.MapPoint> route, CancellationToken ct, bool stopOnStand = false) =>
+        MoveAlongAsync(route, ct, stopOnStand);
 
     /// <summary>
     /// Chọn một điểm dừng ngẫu nhiên và đi tới đó. Bị chặn giữa đường (không tới đích mà vị trí không đổi quá 0,5 giây)
@@ -372,52 +362,81 @@ public sealed class BotAgent(Guid playerId, string displayName, string skinId, s
     }
 
     /// <summary>
-    /// Đi thẳng tới (tx, ty), trượt dọc vật cản. Chưa tới đích mà vị trí gần như không đổi suốt <see cref="BlockedWindowMs"/>
-    /// (kể cả khi vẫn đang "bước" lắc qua lại sát vật cản) thì dừng và báo Blocked để người gọi chọn điểm khác.
+    /// Đi dọc các điểm của đường, trượt dọc vật cản. Một tốc độ cho cả đường (không đổi tốc độ ở mỗi điểm rẽ) và quãng đường
+    /// mỗi nhịp được chuyển tiếp qua điểm rẽ (không mất phần bước dư ở góc), nên bot đi đều, không khựng ở khúc cua (2026-11-30).
+    /// Nhịp gửi đặt theo lịch cố định (không cộng thêm thời gian chờ hàng đợi phòng vào mỗi nhịp). Chưa tới đích mà vị trí
+    /// gần như không đổi suốt <see cref="BlockedWindowMs"/> (kể cả khi vẫn đang "bước" lắc qua lại sát vật cản) thì dừng và
+    /// báo Blocked để người gọi chọn điểm khác.
     /// </summary>
-    private async Task<Leg> MoveToAsync(double tx, double ty, CancellationToken ct)
+    private async Task<Leg> MoveAlongAsync(IReadOnlyList<BotMap.MapPoint> route, CancellationToken ct, bool stopOnStand = false)
     {
         var speed = deps.Map.MaxSpeedPxPerSec * (0.5 + 0.2 * random.NextDouble());
         var elapsed = 0;
         var windowStartX = x;
         var windowStartY = y;
         var windowMs = 0;
-        // Quãng đường mỗi bước tính theo thời gian thật đã trôi (Task.Delay(100) thực tế 103-115 ms): bot đi đúng tốc độ đặt và đều (2026-11-25).
+        var index = 0;
+        var maxMs = 40000 * Math.Max(1, route.Count);
+        // Quãng đường mỗi bước tính theo thời gian thật đã trôi: bot đi đúng tốc độ đặt và đều (2026-11-25).
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var lastStepAt = clock.Elapsed.TotalMilliseconds;
+        var tickMs = StepMs / Math.Max(1.0, deps.TimeScale);
+        var nextTickAt = 0.0;
+        var lastStepAt = 0.0;
         var firstStep = true;
-        while (elapsed < 40000)
+        while (index < route.Count && elapsed < maxMs)
         {
             ct.ThrowIfCancellationRequested();
+            if (stopOnStand && standRequested) return new Leg(elapsed, true);
             var nowMs = clock.Elapsed.TotalMilliseconds;
             var stepMs = firstStep ? StepMs : Math.Clamp((nowMs - lastStepAt) * Math.Max(1.0, deps.TimeScale), 1, StepMs * 3);
             firstStep = false;
             lastStepAt = nowMs;
-            var dx = tx - x;
-            var dy = ty - y;
-            var distance = Math.Sqrt(dx * dx + dy * dy);
-            if (distance < 3) return new Leg(elapsed, false);
-            var step = Math.Min(distance, speed * stepMs / 1000.0);
-            var (nextX, nextY) = deps.Map.StepMove(x, y, dx / distance * step, dy / distance * step);
-            if (nextX != x || nextY != y)
+            var budget = speed * stepMs / 1000.0;
+            var moved = false;
+            while (budget > 0 && index < route.Count)
             {
+                var dx = route[index].X - x;
+                var dy = route[index].Y - y;
+                var distance = Math.Sqrt(dx * dx + dy * dy);
+                if (distance < 3)
+                {
+                    index++;
+                    continue;
+                }
+                var step = Math.Min(distance, budget);
+                var (nextX, nextY) = deps.Map.StepMove(x, y, dx / distance * step, dy / distance * step);
+                if (nextX == x && nextY == y) break;
+                budget -= step;
                 x = nextX;
                 y = nextY;
                 direction = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+                moved = true;
+            }
+            if (moved)
+            {
                 Touch();
                 await PublishPositionAsync();
             }
-            await DelayAsync(StepMs, ct);
+            if (index >= route.Count) break;
+            // Nhịp kế tiếp theo lịch; trễ quá 3 nhịp (máy bận) thì đặt lại lịch thay vì dồn một loạt gói.
+            nextTickAt += tickMs;
+            var wait = nextTickAt - clock.Elapsed.TotalMilliseconds;
+            if (wait < -tickMs * 3)
+            {
+                nextTickAt = clock.Elapsed.TotalMilliseconds;
+                wait = 0;
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1, wait)), ct);
             elapsed += StepMs;
             windowMs += StepMs;
             if (windowMs < BlockedWindowMs) continue;
-            var moved = Math.Sqrt((x - windowStartX) * (x - windowStartX) + (y - windowStartY) * (y - windowStartY));
-            if (moved < BlockedMinMovePx) return new Leg(elapsed, true);
+            var travelled = Math.Sqrt((x - windowStartX) * (x - windowStartX) + (y - windowStartY) * (y - windowStartY));
+            if (travelled < BlockedMinMovePx) return new Leg(elapsed, true);
             windowStartX = x;
             windowStartY = y;
             windowMs = 0;
         }
-        return new Leg(elapsed, true);
+        return new Leg(elapsed, index < route.Count);
     }
 
     private Task PublishPositionAsync()
@@ -514,7 +533,7 @@ public sealed class BotAgent(Guid playerId, string displayName, string skinId, s
             ?? deps.Map.RandomStandable(random, seat.X, seat.Y, 200, candidate => IsFree(candidate, around));
         deps.Spots.TryReserve(playerId, spot);
         // Đi bộ ra; bị chặn hay không tới nơi thì đặt thẳng, để bot không kẹt lại trên ghế.
-        var leg = ct.IsCancellationRequested ? new Leg(0, true) : await MoveToAsync(spot.X, spot.Y, ct);
+        var leg = ct.IsCancellationRequested ? new Leg(0, true) : await MoveAlongAsync([new BotMap.MapPoint(spot.X, spot.Y)], ct);
         if (leg.Blocked || Math.Abs(spot.X - x) > 6 || Math.Abs(spot.Y - y) > 6)
         {
             x = spot.X;

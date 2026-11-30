@@ -222,6 +222,7 @@ export const EVENT_GUARDS: { [K in HubEventName]: Guard<HubEvents[K]> } = {
     obj(v) && str(v.playerId) && num(v.x) && num(v.y) && isDirection(v.dir) && int(v.seq),
   PositionCorrected: (v): v is HubEvents['PositionCorrected'] =>
     obj(v) && num(v.x) && num(v.y) && int(v.seq),
+  SessionReplaced: (v): v is HubEvents['SessionReplaced'] => v === undefined || v === null || obj(v),
   SeatChanged: isSeatView,
   MyTicket: isMyTicket,
   MySeat: (v): v is HubEvents['MySeat'] => isMySeat(v) || isSeatEndedView(v),

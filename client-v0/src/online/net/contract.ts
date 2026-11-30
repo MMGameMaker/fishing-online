@@ -619,6 +619,8 @@ export interface HubEvents {
   PlayerLeft: { playerId: string };
   PlayerMoved: { playerId: string; x: number; y: number; dir: Direction; seq: number };
   PositionCorrected: { x: number; y: number; seq: number };
+  /** Tài khoản vừa đăng nhập ở nơi khác (2026-11-30): Server gửi cho kết nối cũ rồi ngắt; Client hiện thông báo và không nối lại. */
+  SessionReplaced: Record<string, never>;
   SeatChanged: SeatView;
   MyTicket: MyTicket;
   MySeat: MySeat | SeatEnded;

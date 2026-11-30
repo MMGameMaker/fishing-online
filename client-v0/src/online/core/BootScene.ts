@@ -102,7 +102,7 @@ export class BootScene extends Phaser.Scene {
       return;
     }
     if (!signedIn) {
-      status.setText('Fishing Online\nBấm để đăng nhập Google');
+      status.setText('Fishing Online\nBấm để đăng nhập');
       // Bấm vào đâu trên màn hình cũng được, canvas có thể rất lớn khi phủ kín cửa sổ.
       this.input.once('pointerdown', () => {
         status.setText('Fishing Online\nĐang đăng nhập...');

@@ -469,3 +469,48 @@
 .rank__view--daily .rank__gap {
   top: 664px;
 }
+/* Popup "Tài khoản đang được đăng nhập ở chỗ khác" (ui/session/SessionReplacedPopup.ts): cùng khung với Bảng xếp hạng,
+   không hàng tab nên khung chỉ cao bằng thân (812px). */
+.kick {
+  z-index: 40;
+}
+
+.kick__panel {
+  height: 812px;
+}
+
+.kick__body {
+  top: 0;
+}
+
+.kick__text {
+  position: absolute;
+  top: 250px;
+  left: 120px;
+  width: 904px;
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.kick__button {
+  position: absolute;
+  bottom: 110px;
+  left: 50%;
+  padding: 18px 56px;
+  font-size: 36px;
+  color: #3a1d0e;
+  background: #ffe9b8;
+  border: 6px solid #a8672a;
+  border-radius: 8px;
+  transform: translateX(-50%);
+}
+
+.kick__button:hover {
+  filter: brightness(1.06);
+}
+
+.kick__button:active {
+  transform: translateX(-50%) translateY(2px);
+}

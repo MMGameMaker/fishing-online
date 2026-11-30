@@ -105,9 +105,9 @@ async function connect(
 ): Promise<Services> {
   const services = await createServices(map, { botCount: 0 });
   const { api, hub, store, isMock } = services;
-  // Người chơi đã đăng nhập Google ở màn đầu game nên dùng lại phiên Firebase, không mở popup.
+  // Người chơi đã đăng nhập (Google hoặc Facebook) ở màn đầu game nên dùng lại phiên Firebase, không mở popup.
   const idToken = await getFirebaseIdToken(isMock, false);
-  if (!idToken) throw new Error('Cần đăng nhập Google để vào hồ câu với Server thật.');
+  if (!idToken) throw new Error('Cần đăng nhập để vào hồ câu với Server thật.');
   const login = await api.login(idToken);
   const named = await api
     .put<PlayerProfile>('/me/display-name', { displayName })

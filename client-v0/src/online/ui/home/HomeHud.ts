@@ -15,7 +15,7 @@ import { InventoryPopup } from '../inventory/InventoryPopup';
 import { LeaderboardPopup } from '../leaderboard/LeaderboardPopup';
 import { ProfilePopup } from '../profile/ProfilePopup';
 import { FriendsPopup } from '../friends/FriendsPopup';
-import type { CommunityPopup } from '@social-kit';
+import { safeHttpsUrl, type CommunityPopup } from '@social-kit';
 import { communityIconUrl, createCommunityPopup } from '../community/communityHost';
 import { COIN_ART } from '../coinArt';
 import { ShopPopup } from '../shop/ShopPopup';
@@ -150,6 +150,8 @@ export class HomeHud {
   private readonly leaderboard: LeaderboardPopup;
   private readonly friends: FriendsPopup;
   private readonly community: CommunityPopup;
+  /** Link nhóm Facebook, lấy sẵn lúc dựng HUD để bấm nút Cộng đồng mở được ngay (mở cửa sổ sau một lần chờ mạng sẽ bị trình duyệt chặn). */
+  private groupUrl: string | null = null;
   /** Chấm báo có lời mời kết bạn: trên nút mở menu và trên ô "Bạn bè". */
   // Ẩn sẵn; renderFriendDots hiện khi có lời mời (setDotShown).
   private readonly menuDot = hiddenDot();
@@ -178,6 +180,10 @@ export class HomeHud {
       openPlayer: options.openPlayer,
     });
     this.community = createCommunityPopup({ root: options.root, services: options.services });
+    void options.services.api
+      .get<{ groupUrl: string | null }>('/me/community')
+      .then((view) => (this.groupUrl = safeHttpsUrl(view.groupUrl)))
+      .catch(() => undefined);
     this.inventory = new InventoryPopup({
       root: options.root,
       services: options.services,
@@ -420,7 +426,9 @@ export class HomeHud {
           this.shop.open('sell');
         } else if (item.id === 'community') {
           void this.setMenuOpen(false);
-          void this.community.open();
+          // Tạm tắt popup Cộng đồng (Zen, 2026-11-30): bấm là vào thẳng nhóm Facebook. Bật lại popup bằng `void this.community.open()`.
+          if (this.groupUrl) window.open(this.groupUrl, '_blank', 'noopener,noreferrer');
+          else showToast(this.options.root, 'Chưa có liên kết nhóm');
         } else if (item.id === 'friends') {
           void this.setMenuOpen(false);
           this.friends.open();
