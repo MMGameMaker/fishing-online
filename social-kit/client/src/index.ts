@@ -3,11 +3,12 @@
 export { CommunityPopup } from './CommunityPopup';
 export type { CommunityHost, CommunityHttp } from './CommunityPopup';
 export { SHARE_CAPTIONS, pickShareCaption } from './shareCaptions';
-export { FISH_SHARE_CAPTION, createFishShareBar } from './fishShare';
+export { FISH_SHARE_CAPTION, createFishShareBar, fishShareCaption } from './fishShare';
 export type { FishShareOptions, FishShareTarget } from './fishShare';
 export { communityIconUrl } from './communityIcon';
 export {
   SHARE_LABEL,
+  facebookFeedDialogUrl,
   facebookShareUrl,
   groupLinkWithCaption,
   messengerShareUrl,

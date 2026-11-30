@@ -120,8 +120,8 @@ public static partial class ShareModule
     public static string Render(string baseUrl, string fishName, string imageUrl, string query)
     {
         static string enc(string value) => WebUtility.HtmlEncode(value);
-        var title = $"Mình vừa câu được {fishName}!";
-        const string description = "Vào Fishing Online câu cá cùng mình.";
+        var title = $"Tôi vừa câu được {fishName}! 🎣";
+        const string description = "Hãy vào câu cá với tôi nào!";
         var self = $"{baseUrl}{SharePath}{query}";
         var game = $"{baseUrl}{GamePage}";
         return $$"""

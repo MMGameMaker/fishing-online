@@ -518,6 +518,7 @@ export class FishingFlow {
       fishName,
       shareUrl: () => shareUrl,
       iconSrc: '/assets/ui/share.png',
+      appId: import.meta.env.VITE_FACEBOOK_APP_ID,
       toast: (message) => showToast(this.root, message),
       onShared: (target) => {
         void this.services.api.post('/me/community/share', { kind: target }).catch(() => undefined);

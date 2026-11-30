@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FISH_SHARE_CAPTION } from './fishShare';
+import { FISH_SHARE_CAPTION, fishShareCaption } from './fishShare';
 import { SHARE_CAPTIONS, pickShareCaption } from './shareCaptions';
-import { facebookShareUrl, groupLinkWithCaption, messengerShareUrl, normalizeGroupCode, providerLabel, safeHttpsUrl, sharesTotal } from './communityModel';
+import { facebookFeedDialogUrl, facebookShareUrl, groupLinkWithCaption, messengerShareUrl, normalizeGroupCode, providerLabel, safeHttpsUrl, sharesTotal } from './communityModel';
 
 describe('shareCaptions', () => {
   it('có 25 caption không rỗng, không trùng', () => {
@@ -19,7 +19,23 @@ describe('shareCaptions', () => {
 
 describe('fishShare', () => {
   it('lời rủ cố định', () => {
-    expect(FISH_SHARE_CAPTION).toBe('Hãy tham gia câu cá với tôi nào!');
+    expect(FISH_SHARE_CAPTION).toBe('Hãy vào câu cá với tôi nào!');
+  });
+
+  it('lời rủ đầy đủ có tên cá và lời rủ cố định', () => {
+    const caption = fishShareCaption('Cá Rô Phi');
+    expect(caption).toContain('Cá Rô Phi');
+    expect(caption).toContain(FISH_SHARE_CAPTION);
+    expect(caption.endsWith('🎣🎣🎣')).toBe(true);
+  });
+
+  it('dialog/share có App ID thì điền quote, không có thì về sharer.php', () => {
+    const url = new URL(facebookFeedDialogUrl('https://x.y/a', 'Vào câu nhé', '123'));
+    expect(url.pathname).toBe('/dialog/share');
+    expect(url.searchParams.get('app_id')).toBe('123');
+    expect(url.searchParams.get('href')).toBe('https://x.y/a');
+    expect(url.searchParams.get('quote')).toBe('Vào câu nhé');
+    expect(facebookFeedDialogUrl('https://x.y/a', 'Vào câu nhé', undefined)).toBe(facebookShareUrl('https://x.y/a', 'Vào câu nhé'));
   });
 
   it('hộp thoại chia sẻ tường kèm lời rủ qua tham số quote', () => {

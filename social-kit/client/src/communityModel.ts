@@ -9,6 +9,16 @@ export function facebookShareUrl(shareUrl: string, quote?: string): string {
 }
 
 /**
+ * Hộp thoại Share của Facebook (dialog/share) cần Meta App ID: tham số quote được điền sẵn vào ô viết bài, khác sharer.php
+ * hay bỏ qua quote. redirect_uri phải thuộc miền của app (Meta > Cài đặt > Miền ứng dụng). Không có App ID thì dùng sharer.php.
+ */
+export function facebookFeedDialogUrl(shareUrl: string, quote: string, appId: string | undefined): string {
+  if (!appId) return facebookShareUrl(shareUrl, quote);
+  const link = encodeURIComponent(shareUrl);
+  return `https://www.facebook.com/dialog/share?app_id=${encodeURIComponent(appId)}&display=popup&href=${link}&quote=${encodeURIComponent(quote)}&redirect_uri=${link}`;
+}
+
+/**
  * Gửi link qua Messenger. Điện thoại mở thẳng app Messenger; máy tính dùng hộp thoại Send của Facebook (cần Meta App ID,
  * và redirect_uri phải thuộc miền của app). Không có App ID thì rơi về hộp thoại chia sẻ thường.
  */
