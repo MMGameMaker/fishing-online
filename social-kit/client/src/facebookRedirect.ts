@@ -1,5 +1,5 @@
 // Đăng nhập Facebook kiểu chuyển trang cho điện thoại (2026-11-30): thay vì popup của FB.login, game chuyển hẳn sang
-// m.facebook.com/dialog/oauth. Trên điện thoại có app Facebook thì app có thể tự mở để xác nhận, không có thì dùng trang web;
+// www.facebook.com/dialog/oauth (đúng tên miền app Facebook nhận link; m.facebook.com / www.m.facebook.com có thể không mở app). Trên điện thoại có app Facebook thì app có thể tự mở để xác nhận, không có thì dùng trang web;
 // xong Facebook trả về game kèm access token trong phần # của địa chỉ. Chưa kiểm chứng app có tự mở hay không (không có tài liệu chính thức).
 
 export const FACEBOOK_GRAPH_VERSION = 'v21.0';
@@ -18,7 +18,7 @@ export function facebookRedirectUrl(appId: string, redirectUri: string, state: s
     scope: 'public_profile',
     state,
   });
-  return `https://m.facebook.com/${FACEBOOK_GRAPH_VERSION}/dialog/oauth?${query.toString()}`;
+  return `https://www.facebook.com/${FACEBOOK_GRAPH_VERSION}/dialog/oauth?${query.toString()}`;
 }
 
 export interface FacebookRedirectResult {

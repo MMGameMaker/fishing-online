@@ -1,7 +1,7 @@
 // Chia sẻ con cá vừa câu được lên tường: một nút ở cạnh thẻ cá, kèm lời rủ vào câu cá (2026-11-28).
 // Facebook không cho web ngoài dán ảnh vào ô đăng bài; ảnh thẻ cá hiện qua xem trước của link (Open Graph), còn lời rủ
 // được gửi kèm hộp thoại (tham số quote) và chép vào bộ nhớ tạm để người chơi dán nếu hộp thoại không điền sẵn.
-import { facebookFeedDialogUrl } from './communityModel';
+import { facebookFeedDialogUrl, facebookMobileShareUrl } from './communityModel';
 
 /** Lời rủ kèm bài chia sẻ (Zen chốt 2026-11-29). */
 export const FISH_SHARE_CAPTION = 'Hãy vào câu cá với tôi nào!';
@@ -23,6 +23,10 @@ export interface FishShareOptions {
   appId?: string;
   /** Gọi sau khi bấm (ví dụ để Server đếm lượt chia sẻ); lỗi tự xử lý ở phía gọi. */
   onShared?(target: FishShareTarget): void;
+}
+
+function isMobile(): boolean {
+  return typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
 /** Nút chia sẻ lên tường. Chép caption và mở cửa sổ ngay trong lúc bấm để trình duyệt không chặn. */
@@ -50,7 +54,16 @@ export function createFishShareBar(options: FishShareOptions): HTMLElement {
     const caption = fishShareCaption(options.fishName);
     // Chép lời rủ vào bộ nhớ tạm làm dự phòng, không báo gì (Zen, 2026-11-30: hộp thoại Facebook đã điền sẵn lời).
     void navigator.clipboard?.writeText(caption).catch(() => undefined);
-    window.open(facebookFeedDialogUrl(shareUrl, caption, options.appId), '_blank', 'noopener,noreferrer,width=640,height=560');
+    if (isMobile()) {
+      // Điện thoại: bảng chia sẻ của hệ điều hành (chọn app Facebook nếu máy có); không hỗ trợ thì dùng trang chia sẻ cho di động.
+      if (typeof navigator.share === 'function') {
+        void navigator.share({ text: caption, url: shareUrl }).catch(() => undefined); // người chơi đóng bảng chia sẻ cũng vào đây
+      } else {
+        window.open(facebookMobileShareUrl(shareUrl), '_blank', 'noopener,noreferrer');
+      }
+    } else {
+      window.open(facebookFeedDialogUrl(shareUrl, caption, options.appId), '_blank', 'noopener,noreferrer,width=640,height=560');
+    }
     options.onShared?.('feed');
   });
   bar.append(button);

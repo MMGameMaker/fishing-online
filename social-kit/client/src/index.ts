@@ -11,6 +11,7 @@ export {
   facebookFeedDialogUrl,
   facebookShareUrl,
   groupLinkWithCaption,
+  facebookMobileShareUrl,
   messengerShareUrl,
   normalizeGroupCode,
   providerLabel,

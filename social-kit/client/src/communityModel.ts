@@ -8,6 +8,11 @@ export function facebookShareUrl(shareUrl: string, quote?: string): string {
   return quote ? `${base}&quote=${encodeURIComponent(quote)}` : base;
 }
 
+/** Hộp thoại chia sẻ cho trình duyệt điện thoại (www.facebook.com, Facebook tự chuyển sang bản di động); dialog/share kiểu popup của máy tính báo "liên kết hỏng" trên điện thoại (Zen, 2026-11-30). */
+export function facebookMobileShareUrl(shareUrl: string): string {
+  return `https://www.facebook.com/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+}
+
 /**
  * Hộp thoại Share của Facebook (dialog/share) cần Meta App ID: tham số quote được điền sẵn vào ô viết bài, khác sharer.php
  * hay bỏ qua quote. redirect_uri phải thuộc miền của app (Meta > Cài đặt > Miền ứng dụng). Không có App ID thì dùng sharer.php.
