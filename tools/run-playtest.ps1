@@ -115,7 +115,7 @@ $env:Lake__MapVersion = $pierMap.MapVersion
 $env:Lake__SeatCount = $pierMap.SeatCount
 $env:Lake__RestSeatCount = $pierMap.RestSeatCount
 $env:Auth__JwtSigningKey = [IO.File]::ReadAllText($keyFile).Trim()
-$env:Logging__LogLevel__Microsoft__EntityFrameworkCore = 'Warning'
+Set-Item 'env:Logging__LogLevel__Microsoft.EntityFrameworkCore' 'Warning' # dau cham trong ten bien: khop dung category Microsoft.EntityFrameworkCore.*
 Remove-Item Env:\Auth__DevBypass -ErrorAction SilentlyContinue
 $apiProc = Start-Process dotnet -ArgumentList @('FishingOnline.Api.dll') -WorkingDirectory $apiDir -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput (Join-Path $logDir 'api.out.log') -RedirectStandardError (Join-Path $logDir 'api.err.log')

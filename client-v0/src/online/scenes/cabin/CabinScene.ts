@@ -88,7 +88,6 @@ export class CabinScene extends Phaser.Scene {
     const atlasBase = `${RES}/anim/atlases`;
     for (const { key, file } of ATLASES) {
       this.load.atlas(key, `${atlasBase}/${file}.png`, `${atlasBase}/${file}.json`);
-      this.load.json(`${key}-json`, `${atlasBase}/${file}.json`);
     }
     this.load.json(METADATA_KEY, `${RES}/anim/embedded-metadata-0.json`);
     for (const file of MAP_FILES) this.load.json(file, `${RES}/maps/${file}`);
@@ -108,7 +107,7 @@ export class CabinScene extends Phaser.Scene {
 
   private createAnims(): void {
     for (const { key } of ATLASES) {
-      const json = this.cache.json.get(`${key}-json`) as AtlasJson | undefined;
+      const json = this.textures.get(key).customData as AtlasJson | undefined;
       for (const [name, frames] of Object.entries(json?.animations ?? {})) {
         if (this.anims.exists(name)) continue;
         this.anims.create({

@@ -82,7 +82,6 @@ export class PierArt implements LakeMapArt {
     for (const [key, file] of Object.entries(PIER_SHEETS)) {
       if (scene.textures.exists(key)) continue;
       scene.load.atlas(key, `${ATLAS_BASE}/${file}.png`, `${ATLAS_BASE}/${file}.json`);
-      scene.load.json(`${key}-json`, `${ATLAS_BASE}/${file}.json`);
     }
     for (const url of new Set(MAP.objects.flatMap((o) => (o.image ? [o.image] : [])))) {
       if (!scene.textures.exists(imageKey(url))) scene.load.image(imageKey(url), url);
@@ -181,7 +180,8 @@ export class PierArt implements LakeMapArt {
 
   private createAnims(scene: Phaser.Scene): void {
     for (const key of Object.keys(PIER_SHEETS) as PierSheet[]) {
-      const json = scene.cache.json.get(`${key}-json`) as AtlasJson | undefined;
+      // Phaser đã chép `animations` của JSON atlas vào customData của texture: không cần tải JSON lần hai.
+      const json = scene.textures.get(key).customData as AtlasJson | undefined;
       for (const [name, frames] of Object.entries(json?.animations ?? {})) {
         if (scene.anims.exists(name)) continue;
         scene.anims.create({

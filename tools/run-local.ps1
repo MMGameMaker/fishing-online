@@ -157,7 +157,7 @@ function Start-RealBackend {
     $env:Lake__MapVersion = $pierMap.MapVersion
     $env:Lake__SeatCount = $pierMap.SeatCount
     $env:Lake__RestSeatCount = $pierMap.RestSeatCount
-    $env:Logging__LogLevel__Microsoft__EntityFrameworkCore = 'Warning'
+    Set-Item 'env:Logging__LogLevel__Microsoft.EntityFrameworkCore' 'Warning'
     $apiScript = Join-Path $server $(if ($usePortable) { 'start-api-portable.ps1' } else { 'start-api.ps1' })
     Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command',
         "`$Host.UI.RawUI.WindowTitle = 'Fishing Online API (cổng $apiPort)'; & '$apiScript'"
